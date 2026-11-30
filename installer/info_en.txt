@@ -1,0 +1,21 @@
+fastvideo SRT receiver is installed.
+
+The PC also needs:
+
+1. For decoding the four receivers and encoding the send tile: an NVIDIA graphics card or Intel graphics
+   (Quick Sync), with a current driver; without them the processor decodes (software).
+   The check at program start shows which encoders and decoders work ("Encoder check" at the bottom).
+
+2. For SDI: Blackmagic Desktop Video (driver of the DeckLink card).
+
+3. NVIDIA ONLY, SET ONCE: NVIDIA Control Panel > Manage 3D settings > Global settings >
+   Power management mode > "Prefer maximum performance".
+   Without it the card clocks down and encoding takes longer.
+
+4. SRT as listener (calls from the internet): the rule is set in the program (SRT setup > Set firewall rule),
+   the port forwarding in the router.
+
+Settings:  %APPDATA%\FastVideoReceiver\config.json
+Log:       %LOCALAPPDATA%\FastVideoReceiver\fastvideo-receiver.log
+
+Licences of the libraries used: folder "licenses" in the program folder.

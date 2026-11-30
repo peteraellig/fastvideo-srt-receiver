@@ -1,0 +1,21 @@
+﻿fastvideo SRT receiver ist installiert.
+
+Der PC braucht ausserdem:
+
+1. Zum Decodieren der vier Empfänger und Codieren der Sendekachel: NVIDIA-Grafikkarte oder Intel-Grafik
+   (Quick Sync), mit aktuellem Treiber; ohne sie decodiert der Prozessor (Software).
+   Welche Encoder und Decoder gehen, zeigt die Prüfung beim Programmstart (unten «Encoder check»).
+
+2. Für SDI ein: Blackmagic Desktop Video (Treiber für die DeckLink-Karte).
+
+3. NUR NVIDIA, EINMAL EINSTELLEN: NVIDIA-Systemsteuerung > 3D-Einstellungen verwalten >
+   Globale Einstellungen > Energieverwaltungsmodus > «Maximale Leistung bevorzugen».
+   Ohne diese Einstellung taktet die Grafikkarte herunter, und das Codieren dauert länger.
+
+4. SRT als Listener (Anrufe aus dem Internet): die Regel setzt das Programm (SRT setup > Set firewall rule),
+   die Portweiterleitung kommt in den Router.
+
+Einstellungen:  %APPDATA%\FastVideoReceiver\config.json
+Log:            %LOCALAPPDATA%\FastVideoReceiver\fastvideo-receiver.log
+
+Lizenzen der verwendeten Bibliotheken: Unterordner «licenses» im Programmordner.

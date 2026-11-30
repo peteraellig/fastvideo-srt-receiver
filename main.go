@@ -1,0 +1,88 @@
+// FastVideo Receiver: receives up to four SRT streams as callers (decoded to SDI, OMT or preview only) and
+// sends one SDI input back as an SRT caller - the counterpart of FastVideo Streamer. Go controls; one C++ media
+// process (the same streamer-media.exe) per receiver and per used input.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+var version = "dev"
+
+func main() {
+	headless := flag.Bool("headless", false, "run without the window (interface in a browser)")
+	defCfg, defLog := dataPaths()
+	cfgPath := flag.String("config", defCfg, "configuration file")
+	logPath := flag.String("log", defLog, "log file; \"-\" writes to the console")
+	flag.Parse()
+	if b, err := os.ReadFile(filepath.Join(exeDir(), "VERSION")); err == nil && version == "dev" {
+		version = strings.TrimSpace(string(b))
+	}
+
+	if *logPath != "-" {
+		if st, err := os.Stat(*logPath); err == nil && st.Size() > 5<<20 {
+			os.Remove(*logPath + ".old")
+			os.Rename(*logPath, *logPath+".old")
+		}
+		if f, err := os.OpenFile(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+			log.SetOutput(f)
+		}
+	}
+	log.Printf("FastVideo Receiver %s starting", version)
+	initJob()
+
+	cfg, err := loadConfig(*cfgPath)
+	if err != nil {
+		fatal("The configuration could not be read:\n" + err.Error())
+	}
+	ln, err := listenWeb(cfg.WebAddr)
+	if err != nil {
+		fatal(fmt.Sprintf("The interface could not be opened on %s.\nIs FastVideo Receiver running already?\n\n%v", cfg.WebAddr, err))
+	}
+	initPreviewControl()
+	setPreviewRate(cfg.PreviewFPS)
+	engine := newEngine(cfg, *cfgPath)
+	engine.start()
+	go func() {
+		if err := http.Serve(ln, newWebServer(engine)); err != nil {
+			log.Printf("web server stopped: %v", err)
+		}
+	}()
+	url := "http://" + ln.Addr().String() + "/"
+	log.Printf("interface on %s", url)
+	if *headless {
+		select {}
+	}
+	runWindow(url, engine)
+	engine.stopAll()
+	log.Print("window closed, FastVideo Receiver ends")
+}
+
+func fatal(msg string) {
+	log.Print(msg)
+	showError(msg)
+	os.Exit(1)
+}
+
+// dataPaths: a config.json next to the program keeps everything there (development copy);
+// otherwise %APPDATA%\FastVideoReceiver and %LOCALAPPDATA%\FastVideoReceiver.
+func dataPaths() (cfg, logf string) {
+	dir := exeDir()
+	if _, err := os.Stat(filepath.Join(dir, "config.json")); err == nil {
+		return filepath.Join(dir, "config.json"), filepath.Join(dir, "fastvideo-receiver.log")
+	}
+	roam, local := os.Getenv("APPDATA"), os.Getenv("LOCALAPPDATA")
+	if roam == "" || local == "" {
+		return filepath.Join(dir, "config.json"), filepath.Join(dir, "fastvideo-receiver.log")
+	}
+	cdir, ldir := filepath.Join(roam, "FastVideoReceiver"), filepath.Join(local, "FastVideoReceiver")
+	os.MkdirAll(cdir, 0o700)
+	os.MkdirAll(ldir, 0o700)
+	return filepath.Join(cdir, "config.json"), filepath.Join(ldir, "fastvideo-receiver.log")
+}
