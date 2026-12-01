@@ -2,8 +2,9 @@
 //
 //   streamer-media.exe --version
 //   streamer-media.exe --list-sdi                     JSON list of DeckLink devices
+//   streamer-media.exe --list-omt                     JSON list of OMT sources ("HOST (name)"), takes up to 3 s
 //   streamer-media.exe --probe                        JSON: which encoders open, keep CBR, how many sessions
-//   streamer-media.exe --send --source sdi:1|test --stream ch=1,enc=h264_nvenc,w=1920,h=1080,kbps=8000,audio=1 [--stream ...]
+//   streamer-media.exe --send --source sdi:1|test|"omt:HOST (name)" --stream ch=1,enc=h264_nvenc,w=1920,h=1080,kbps=8000,audio=1 [--stream ...]
 //
 //   streamer-media.exe --receive --decoder cuda,d3d11va,qsv,software [--out none|sdi:N|omt] [--omt-name NAME]
 //       TS on stdin -> decode -> SDI or OMT output, preview JPEG (kind 2) + status (kind 3)
@@ -19,6 +20,8 @@
 
 #define NOMINMAX
 #include <windows.h>
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
 #include <io.h>
 #include <fcntl.h>
 #include <algorithm>
@@ -75,6 +78,7 @@ public:
     virtual std::string name()const{return {};}
 };
 #include "sdi_input.h"
+#include "omt_input.h"
 
 // ---- output pipe ----
 static std::mutex outMutex;
@@ -475,6 +479,7 @@ static int send(const std::string& source,const std::vector<TileConfig>& tiles){
     if(source=="test"||source=="testi"||source=="black"){input=std::make_unique<TestInput>(source=="black"?TestInput::Black:source=="testi"?TestInput::Interlaced:TestInput::Bars);sourceName=input->name();}
     else if(source.rfind("sdi:",0)==0){int port=std::stoi(source.substr(4));input=std::make_unique<SdiInput>(port);
         auto all=sdiDevices();sourceName=port>=1&&port<=int(all.size())?sdiName(all[port-1]):source;}
+    else if(source.rfind("omt:",0)==0){input=std::make_unique<OmtInput>(source.substr(4));sourceName=input->name();}
     else throw std::runtime_error("unknown source "+source);
     std::vector<std::unique_ptr<TileWorker>> workers;for(auto& t:tiles)workers.push_back(std::make_unique<TileWorker>(t));
     PreviewWorker preview;
@@ -720,13 +725,20 @@ static int receive(const std::vector<std::string>& cands,const std::string& outS
     return result;
 }
 
-int main(int argc,char** argv){
+int main(int,char**){
     av_log_set_level(AV_LOG_ERROR);
-    std::vector<std::string> a(argv+1,argv+argc);
+    // The arguments as UTF-8 from the wide command line: OMT names may hold any character.
+    std::vector<std::string> a;
+    {
+        int n=0;LPWSTR* w=CommandLineToArgvW(GetCommandLineW(),&n);
+        for(int i=1;w&&i<n;++i){int len=WideCharToMultiByte(CP_UTF8,0,w[i],-1,nullptr,0,nullptr,nullptr);std::string s(size_t(len>0?len-1:0),'\0');if(len>1)WideCharToMultiByte(CP_UTF8,0,w[i],-1,s.data(),len,nullptr,nullptr);a.push_back(std::move(s));}
+        if(w)LocalFree(w);
+    }
     for(size_t i=1;i+1<a.size();++i)if(a[i]=="--preview-map"){openPreviewControl(a[i+1]);a.erase(a.begin()+i,a.begin()+i+2);break;}
     try{
         if(a.empty()||a[0]=="--version"){std::cout<<STREAMER_VERSION<<"\n";return 0;}
         if(a[0]=="--list-sdi"){listSdi();return 0;}
+        if(a[0]=="--list-omt"){std::ostringstream o;o<<'[';bool first=true;for(auto& s:omtSources(3000)){if(!first)o<<',';first=false;o<<jsonStr(s);}o<<']';std::cout<<o.str()<<"\n";return 0;}
         if(a[0]=="--probe"){probe();return 0;}
         if(a[0]=="--send"){
             _setmode(_fileno(stdout),_O_BINARY);

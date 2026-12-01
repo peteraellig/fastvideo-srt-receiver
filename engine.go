@@ -21,7 +21,9 @@ type Engine struct {
 	probing    bool
 	sdi        []SDIDevice
 	sdiErr     string
-	media      map[string]*mediaProcess // by source
+	omt        []string // OMT sources found by the last search (return input)
+	omtErr     string
+	media     map[string]*mediaProcess // by source
 	mediaSig   map[string]string        // arguments the running process was started with
 	senders    [sendTiles]*Sender
 	sendTo     [sendTiles]atomic.Pointer[Sender] // read by deliver without e.mu (a media process may be stopped while e.mu is held)
@@ -55,6 +57,7 @@ func (e *Engine) start() {
 	}
 	e.mu.Unlock()
 	go e.watchAddresses()
+	go e.refreshOMT() // own goroutine: the search takes up to 3 s and must not delay the encoder check
 	go func() {
 		e.refreshSDI()
 		t0 := time.Now()
@@ -88,6 +91,19 @@ func (e *Engine) refreshSDI() {
 		return
 	}
 	e.sdi, e.sdiErr = list, ""
+}
+
+// refreshOMT asks the media process for the OMT sources on the network (up to 3 s), for the return input.
+func (e *Engine) refreshOMT() {
+	var list []string
+	err := runJSON(&list, 15*time.Second, "--list-omt")
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if err != nil {
+		e.omtErr = err.Error()
+		return
+	}
+	e.omt, e.omtErr = list, ""
 }
 
 func (e *Engine) stopAll() {
@@ -540,13 +556,15 @@ type State struct {
 	Probe      *Probe          `json:"probe"`
 	SDI        []SDIDevice     `json:"sdi"`
 	SDIErr     string          `json:"sdi_error"`
+	OMT        []string        `json:"omt"`
+	OMTErr     string          `json:"omt_error"`
 	Tiles      []TileState     `json:"tiles"`
 }
 
 func (e *Engine) state() State {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	st := State{Version: version, Probing: e.probing, ProbeErr: e.probeErr, Probe: e.probe, SDI: e.sdi, SDIErr: e.sdiErr}
+	st := State{Version: version, Probing: e.probing, ProbeErr: e.probeErr, Probe: e.probe, SDI: e.sdi, SDIErr: e.sdiErr, OMT: e.omt, OMTErr: e.omtErr}
 	for i, t := range e.cfg.Tiles {
 		ts := TileState{Index: i, Config: t, Encoder: e.encoder[i], Error: e.tileErr[i]}
 		ts.Config.Passphrase = ""

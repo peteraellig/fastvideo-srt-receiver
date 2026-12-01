@@ -31,6 +31,7 @@ function sourceLabel(src) {
   if (src === 'test') return 'Test pattern';
   if (src === 'testi') return 'Test 1080i50';
   if (src === 'black') return 'Test: black + silence';
+  if (src.startsWith('omt:')) return `OMT · ${src.slice(4)}`;
   const port = Number(src.split(':')[1]);
   const dev = (state?.sdi || []).find(d => d.port === port);
   return `SDI ${port}` + (dev ? ` · ${dev.name}` : '');
@@ -415,14 +416,47 @@ async function pollPreviews() {
 }
 
 // ---- settings dialog ----
+// Inputs of the send tile (return signal): OMT sources, SDI inputs, test signals. OMT is always listed as a group
+// (as in FastVideo Sender): the sources found, a note while searching or when none is found, and an entry for an
+// address typed by hand (omt://host:port) for a source the search does not see.
+let omtSearching = false;
+const omtManual = 'omt-address';
 function fillSources(select, withTest) {
   select.innerHTML = '';
-  for (const d of state.sdi || []) select.appendChild(new Option(`SDI ${d.port} · ${d.name}`, `sdi:${d.port}`));
-  if (withTest) {
-    select.appendChild(new Option('Test pattern 720p50', 'test'));
-    select.appendChild(new Option('Test: 1080i50, field motion', 'testi'));
-    select.appendChild(new Option('Test: black 1080p50, silence', 'black'));
-  }
+  const group = (label, items, none) => {
+    const g = document.createElement('optgroup');
+    g.label = label;
+    for (const [text, value] of items) g.appendChild(new Option(text, value));
+    if (!items.length && none) { const o = new Option(none, ''); o.disabled = true; g.appendChild(o); }
+    select.appendChild(g);
+    return g;
+  };
+  const omt = group('OMT', (state.omt || []).map(a => [`OMT · ${a}`, `omt:${a}`]), omtSearching ? 'searching the network …' : 'no OMT source found on the network');
+  omt.appendChild(new Option('OMT · address typed in …', omtManual));
+  group('SDI', (state.sdi || []).map(d => [`SDI ${d.port} · ${d.name}`, `sdi:${d.port}`]), 'no SDI input found');
+  if (withTest) group('Test', [['Test pattern 720p50', 'test'], ['Test: 1080i50, field motion', 'testi'], ['Test: black 1080p50, silence', 'black']]);
+}
+function omtAddrShow() {
+  const manual = $('#srcSelect').value === omtManual;
+  $('#omtAddrRow').hidden = !manual;
+  if (manual && !$('#omtAddr').value) $('#omtAddr').focus();
+}
+$('#srcSelect').addEventListener('change', omtAddrShow);
+// OMT sources come and go: each time the send dialog opens, search again (up to 3 s) and refill the input list.
+// The chosen input stays selected, also when it is not (or no longer) found. The list is read directly, because
+// refresh() returns at once while another request is running.
+async function searchOmt() {
+  try {
+    await api('POST', '/api/omt/refresh', {});
+    const st = await api('GET', '/api/state');
+    state.omt = st.omt; state.omt_error = st.omt_error;
+  } catch { /* the list says what is known */ }
+  omtSearching = false;
+  if (!editing || editing.recv || !$('#dlg').open) return;
+  const select = $('#srcSelect'), keep = select.value;
+  fillSources(select, true);
+  if (![...select.options].some(o => o.value === keep)) select.appendChild(new Option(sourceLabel(keep) + ' (not found)', keep));
+  select.value = keep;
 }
 function openDialog(recv, i) {
   editing = { recv, i };
@@ -449,8 +483,12 @@ function openDialog(recv, i) {
   } else {
     c = state.tiles[i].config; hasPass = state.has_passphrase[i];
     $('#dlgTitle').textContent = 'Send';
+    omtSearching = true;
     fillSources($('#srcSelect'), true);
-    if (![...f.source.options].some(o => o.value === c.source)) f.source.appendChild(new Option(c.source + ' (not found)', c.source));
+    if (![...f.source.options].some(o => o.value === c.source)) f.source.appendChild(new Option(sourceLabel(c.source) + ' (not found)', c.source));
+    $('#omtAddr').value = c.source.startsWith('omt:') ? c.source.slice(4) : '';
+    $('#omtAddrRow').hidden = true;
+    searchOmt();
     f.name.value = c.name; f.source.value = c.source; f.codec.value = c.codec; f.backend.value = c.backend; f.preset.value = c.preset || 'p4';
     f.resolution.value = String(c.resolution); f.kbps.value = c.kbps; f.cbr.checked = c.cbr !== false; f.sound.value = c.sound; f.akbps.value = String(c.akbps || 192);
   }
@@ -507,7 +545,13 @@ $('#dlgSave').onclick = async ev => {
     if (editing.recv) {
       await api('PUT', `/api/receivers/${editing.i + 1}`, { ...srt, name: f.rname.value, output: f.output.value, decoder: f.decoder.value, omt_name: f.omt_name.value });
     } else {
-      await api('PUT', `/api/tiles/${editing.i + 1}`, { ...srt, name: f.name.value, source: f.source.value, codec: f.codec.value, backend: f.backend.value, preset: f.preset.value,
+      let source = f.source.value;
+      if (source === omtManual) {
+        const addr = $('#omtAddr').value.trim();
+        if (!addr) { $('#dlgErr').textContent = 'Type the OMT address, e.g. omt://192.168.1.20:6400'; $('#omtAddr').focus(); return; }
+        source = 'omt:' + addr;
+      }
+      await api('PUT', `/api/tiles/${editing.i + 1}`, { ...srt, name: f.name.value, source, codec: f.codec.value, backend: f.backend.value, preset: f.preset.value,
         resolution: Number(f.resolution.value), kbps: Number(f.kbps.value), cbr: f.cbr.checked, sound: f.sound.value, akbps: Number(f.akbps.value) });
     }
     $('#dlg').close();

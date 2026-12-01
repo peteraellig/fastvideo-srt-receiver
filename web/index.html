@@ -82,6 +82,7 @@
     <div class="formGrid" id="sendFields">
       <label>Name<input name="name" maxlength="40"></label>
       <label>Input<select name="source" id="srcSelect"></select></label>
+      <label id="omtAddrRow" hidden>OMT address<input id="omtAddr" maxlength="200" placeholder="omt://host:6400 or HOST (name)"></label>
       <label>Codec<select name="codec"><option value="h264">H.264</option><option value="hevc">H.265</option></select></label>
       <label>Encoder<select name="backend"><option value="auto">Auto (NVIDIA, Intel, software)</option><option value="nvidia">NVIDIA NVENC</option><option value="intel">Intel Quick Sync</option><option value="software">Software</option></select></label>
       <label>NVENC preset (NVIDIA only)<select name="preset"><option value="p1">p1 · fastest</option><option value="p2">p2</option><option value="p3">p3</option><option value="p4">p4 · standard</option><option value="p5">p5</option><option value="p6">p6</option><option value="p7">p7 · best picture, slowest</option></select></label>

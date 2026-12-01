@@ -51,7 +51,7 @@
   <dl>
     <dt>Decoder</dt><dd>Auto tries NVIDIA, Direct3D 11, Intel and software in this order, as far as the start check found them. If a decoder does not deliver pictures, the next one is taken.</dd>
     <dt>Output</dt><dd>No output (preview only), an SDI output port, or OMT under the given name.</dd>
-    <dt>Input, codec, encoder</dt><dd>send tile only: SDI port or test signal, H.264 or H.265, encoder. Only encoders that kept CBR in the start check can be used.</dd>
+    <dt>Input, codec, encoder</dt><dd>send tile only: an OMT source (e.g. a vMix output; the list is searched anew each time the window opens, «address typed in …» for a source the search does not see), an SDI port or a test signal; H.264 or H.265, encoder. Only encoders that kept CBR in the start check can be used.</dd>
     <dt>CBR</dt><dd>constant stream, also with a black or still picture (the stream is filled up). Off: variable bitrate up to the given value.</dd>
     <dt>SRT</dt><dd>as caller: address, port and stream ID of the listener; as listener on one port for all (mux): only the stream ID, which every tile needs and which must differ from the others (port and latency come from SRT setup); as listener with a port per tile: the UDP port and the stream ID it accepts (empty = any). Passphrase (10 to 79 characters or empty) in all modes. "Use default" takes address, port, latency and passphrase from SRT setup.</dd>
   </dl>

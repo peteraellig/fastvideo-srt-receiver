@@ -180,7 +180,7 @@ func (t *TileConfig) validate() error {
 	if len(t.Name) > 40 {
 		return errors.New("the name is longer than 40 characters")
 	}
-	if t.Source != "test" && t.Source != "testi" && t.Source != "black" && !validSDI(t.Source) {
+	if t.Source != "test" && t.Source != "testi" && t.Source != "black" && !validSDI(t.Source) && !validOMT(t.Source) {
 		return errors.New("unknown input")
 	}
 	if t.Codec != "h264" && t.Codec != "hevc" {
@@ -251,6 +251,16 @@ func (r *ReceiverConfig) validate() error {
 
 // validTileKeyLen: 0 takes the key length of the SRT setup.
 func validTileKeyLen(k int) bool { return k == 0 || k == 16 || k == 24 || k == 32 }
+
+// validOMT: "omt:" followed by an OMT address as the discovery lists it ("HOST (name)") or as typed
+// ("omt://host:port"), plain characters only. Same as in FastVideo Sender.
+func validOMT(s string) bool {
+	a, ok := strings.CutPrefix(s, "omt:")
+	if !ok || strings.TrimSpace(a) == "" || len(a) > 200 {
+		return false
+	}
+	return strings.IndexFunc(a, func(c rune) bool { return c < 32 || c == 127 }) < 0
+}
 
 func validSDI(s string) bool {
 	var n int
