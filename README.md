@@ -4,6 +4,8 @@ Windows SRT decoder for up to four incoming streams and one outgoing return feed
 
 Each receive tile can send decoded video and audio to an SDI output or Open Media Transport (OMT), or display the feed in preview. The four tiles run independently. A fifth tile can send an SDI input or test signal back to the camera location.
 
+![Main window of fastvideo SRT receiver](logo/receiver.png)
+
 ## Connect your first stream
 
 1. Download the [Windows x64 installer for version 0.1.12](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v0.1.12). Install Microsoft Edge WebView2 Runtime for the application window and Blackmagic Desktop Video if you use SDI.
