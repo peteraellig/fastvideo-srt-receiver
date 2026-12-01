@@ -1,4 +1,4 @@
-# fastvideo SRT receiver
+# fastvideo SRT receiver 0.1.13
 
 Windows SRT decoder for up to four incoming streams and one outgoing return feed.
 
