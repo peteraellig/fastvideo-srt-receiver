@@ -1,5 +1,13 @@
 # fastvideo SRT receiver 0.1.13
 
+Visit the [fastvideo SRT website](https://fastvideo.ch/srt.html) for an overview of the package.
+
+The fastvideo SRT package includes three Windows applications. The bridge routes streams between the two endpoints. Each application has its own download.
+
+- [fastvideo SRT Sender](https://github.com/peteraellig/fastvideo-srt-sender) sends up to four SDI feeds from the venue and receives one return feed.
+- [fastvideo SRT bridge](https://github.com/peteraellig/srt-bridge/releases/latest) connects senders and receivers and lets you route inputs to outputs in the matrix.
+- [fastvideo SRT Receiver](https://github.com/peteraellig/fastvideo-srt-receiver) decodes up to four incoming streams and can send one return feed to the venue.
+
 Windows SRT decoder for up to four incoming streams and one outgoing return feed.
 
 Each receive tile can send decoded video and audio to an SDI output or Open Media Transport (OMT), or display the feed in preview. The four tiles run independently. The fifth tile can take an OMT source, an SDI input or a test signal and encode it as an SRT return feed to the camera location.
