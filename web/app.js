@@ -157,6 +157,30 @@ function setKpis(box, kpis) {
   });
 }
 
+// One bar per sound channel (-60..0 dBFS, red from -3); framed = in the set. The bars are kept, only heights change.
+function setBars(box, lv, count, framed) {
+  if (box.classList.contains('none') || box.children.length !== count) {
+    box.classList.remove('none');
+    box.innerHTML = Array.from({ length: count }, (_, k) => `<div><i></i><span>${k + 1}</span></div>`).join('');
+  }
+  for (let k = 0; k < count; k++) {
+    const d = box.children[k], db = Math.round(lv[k] ?? -100);
+    d.className = framed.has(k + 1) ? 'sent' : '';
+    d.title = `channel ${k + 1}: ${db <= -100 ? 'silent' : db + ' dBFS'}`;
+    d.firstChild.className = db >= -3 ? 'high' : '';
+    d.firstChild.style.height = `${Math.max(0, Math.min(100, (db + 60) / 60 * 100))}%`;
+  }
+}
+// Sound levels at the pace of the preview pictures (they come with each picture). A bar falls back slowly
+// (24 dB per second) like a peak meter, so it does not flicker. Without pictures: the status (once a second).
+const fast = Array.from({ length: 5 }, () => ({ db: [], t: 0 }));
+function takeFast(i, lv) {
+  const f = fast[i], now = performance.now(), dt = f.t ? (now - f.t) / 1000 : 1;
+  f.db = lv.map((v, k) => { const fall = (f.db[k] ?? -100) - 24 * dt; return v >= fall || fall < -60 ? v : fall; });
+  f.t = now;
+}
+const levelsOf = (i, statusLevels) => performance.now() - fast[i].t < 1500 ? fast[i].db : statusLevels;
+
 // ---- send tile (one, in the bottom row; the markup is in index.html) ----
 const tiles = [];
 function buildTiles() {
@@ -189,6 +213,18 @@ function badge(t) {
   return waitBadge(s);
 }
 
+// one bar per input channel (-60..0 dBFS); the channels this tile sends are framed
+function drawSendLevels(i) {
+  const t = state.tiles[i], c = t.config, inp = t.input;
+  const lv = levelsOf(4 + i, (inp && inp.levels) || []);
+  const sent = new Set();
+  let m2;
+  if (c.sound === 'all8' || c.sound === 'all16') for (let k = 1; k <= (c.sound === 'all16' ? 16 : 8); k++) sent.add(k);
+  else if ((m2 = /^pair(\d)$/.exec(c.sound))) { sent.add(2 * m2[1] - 1); sent.add(2 * m2[1]); }
+  else if ((m2 = /^mono(\d)$/.exec(c.sound))) sent.add(Number(m2[1]));
+  setBars($('.levels', tiles[i]), lv, Math.max(8, lv.length), sent);
+}
+
 function renderTile(i) {
   const t = state.tiles[i], c = t.config, box = tiles[i];
   const inp = t.input, m = t.media, s = t.srt, live = s && s.state === 'connected';
@@ -214,18 +250,7 @@ function renderTile(i) {
   const nominal = (c.kbps * 1.12 + soundTracks(c.sound) * c.akbps * 1.2) / 1000; // transport rate the muxer fills up to
   $('.spark', box).innerHTML = polyline(hist, peak(nominal * 1.3, hist));
 
-  // one bar per input channel (-60..0 dBFS); the channels this tile sends are framed
-  const lv = (inp && inp.levels) || [];
-  const sent = new Set();
-  let m2;
-  if (c.sound === 'all8' || c.sound === 'all16') for (let k = 1; k <= (c.sound === 'all16' ? 16 : 8); k++) sent.add(k);
-  else if ((m2 = /^pair(\d)$/.exec(c.sound))) { sent.add(2 * m2[1] - 1); sent.add(2 * m2[1]); }
-  else if ((m2 = /^mono(\d)$/.exec(c.sound))) sent.add(Number(m2[1]));
-  $('.levels', box).innerHTML = Array.from({ length: Math.max(8, lv.length) }, (_, k) => {
-    const db = lv[k] ?? -100;
-    const height = Math.max(0, Math.min(100, (db + 60) / 60 * 100));
-    return `<div class="${sent.has(k + 1) ? 'sent' : ''}" title="channel ${k + 1}: ${db <= -100 ? 'silent' : db + ' dBFS'}"><i class="${db >= -3 ? 'high' : ''}" style="height:${height}%"></i><span>${k + 1}</span></div>`;
-  }).join('');
+  drawSendLevels(i);
   const res = c.resolution ? `${c.resolution}p` : 'as input';
   setFacts($('.facts', box), [
     ['Input', inp ? (inp.signal ? `${format(inp)} · ${num(inp.fps, 1)} fps` : 'no signal') : '–'],
@@ -310,6 +335,7 @@ function buildRecvTiles() {
       <div class="preview"><img alt="" hidden><div class="ph"></div><div class="noSignal">NO SIGNAL</div></div>
       <div class="kpis"></div>
       <svg class="spark" viewBox="0 0 120 24" preserveAspectRatio="none"></svg>
+      <div class="levels" title="Received sound: peak of each channel"></div>
       <div class="facts two"></div>
       <div class="tileFoot"><span class="msg"></span><button class="primary">Start</button></div>`;
     $('.icon', t).onclick = () => openDialog(true, i);
@@ -326,6 +352,16 @@ function buildRecvTiles() {
     box.appendChild(t);
     recvTiles.push(t);
   }
+}
+// received sound: as many bars as channels arrive; the row keeps its height without sound
+function drawRecvLevels(i) {
+  const v = state.recv[i], m = v.media, s = v.srt, live = s && s.state === 'connected';
+  const lv = live ? levelsOf(i, (m && m.levels) || []) : [];
+  const box = $('.levels', recvTiles[i]);
+  box.title = lv.length ? `Received sound: ${lv.length} channel${lv.length > 1 ? 's' : ''}, peak of each` : 'No sound received';
+  if (lv.length) { setBars(box, lv, lv.length, new Set()); return; }
+  const text = v.on && live ? 'no sound' : '';
+  if (!box.classList.contains('none') || box.textContent !== text) { box.classList.add('none'); box.innerHTML = `<p>${text}</p>`; }
 }
 function renderReceiver(i) {
   const v = state.recv[i], r = v.config, m = v.media, s = v.srt, live = s && s.state === 'connected', box = recvTiles[i];
@@ -348,6 +384,7 @@ function renderReceiver(i) {
   ]);
   const hist = push('recv' + i, v.on ? (live ? s.mbps : 0) : null);
   $('.spark', box).innerHTML = polyline(hist, peak(1, hist) * 1.3);
+  drawRecvLevels(i);
   setFacts($('.facts', box), [
     ['Picture', m && m.signal ? `${codecName(m.codec)} ${format(m)}` : '–'],
     ['Decoder', m ? decoderLabel[m.decoder] || m.decoder || '–' : r.decoder],
@@ -408,6 +445,7 @@ async function pollPreviews() {
     const list = await api('GET', `/api/previews?have=${have.join(',')}`);
     for (const p of list) {
       have[p.i] = p.seq;
+      if (p.levels && state) { takeFast(p.i, p.levels); p.i < 4 ? drawRecvLevels(p.i) : drawSendLevels(p.i - 4); }
       const wanted = state && (p.i < 4 ? state.recv[p.i].preview : state.tiles[p.i - 4].preview);
       if (wanted && state.preview_fps !== 0) pictureOf(p.i).src = 'data:image/jpeg;base64,' + p.jpg;
     }

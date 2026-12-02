@@ -384,6 +384,19 @@ static void shrinkUyvy(const uint8_t* src,int stride,int sw,int sh,AVFrame* f){
             for(int x=0;x<W/2;++x){int sx=int(int64_t(x*2)*sw/W)&~1;u[x]=lut[1][(a[sx*2]+b[sx*2]+1)/2];v[x]=lut[1][(a[sx*2+2]+b[sx*2+2]+1)/2];}}
     }
 }
+// Sound level at the pace of the preview: highest level of each channel since the last preview picture. Sent as
+// kind 4 (JSON list of dBFS, -100 = silent) right before every preview JPEG, so the interface moves the bars with the
+// picture instead of once a second. 1.5 s without sound = empty list.
+static std::mutex fastMu;static float fastPeak[64]={};static int fastChannels=0;static int64_t fastSoundMs=-100000;
+static int64_t steadyMs(){return int64_t(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());}
+static void fastLevels(const float* blockPeak,int first,int count,int total){
+    std::lock_guard l(fastMu);for(int c=0;c<count&&first+c<64;++c)fastPeak[first+c]=std::max(fastPeak[first+c],blockPeak[c]);
+    fastChannels=std::min(total,64);fastSoundMs=steadyMs();}
+static void emitFastLevels(){
+    std::string s="[";{std::lock_guard l(fastMu);const int total=steadyMs()-fastSoundMs>1500?0:fastChannels;
+        for(int c=0;c<total;++c){if(c)s+=',';s+=std::to_string(fastPeak[c]>0.00001f?std::lround(20*std::log10(fastPeak[c])):-100);}
+        std::fill(std::begin(fastPeak),std::end(fastPeak),0.0f);}
+    s+="]";emitJson(4,0,s);}
 class PreviewWorker {
     std::mutex m;std::condition_variable cv;Shared next;bool stop=false;std::thread thread;
     std::chrono::steady_clock::time_point last{};
@@ -403,7 +416,7 @@ private:
             av_frame_make_writable(f);
             // interlaced: first field only (no comb)
             shrinkUyvy(p->video.data(),inter?v.Stride*2:v.Stride,v.Width,inter?v.Height/2:v.Height,f);f->pts++;
-            if(avcodec_send_frame(c,f)<0)continue;while(avcodec_receive_packet(c,pkt)==0){emit(2,0,pkt->data,size_t(pkt->size));av_packet_unref(pkt);}
+            if(avcodec_send_frame(c,f)<0)continue;while(avcodec_receive_packet(c,pkt)==0){emitFastLevels();emit(2,0,pkt->data,size_t(pkt->size));av_packet_unref(pkt);}
         }
         av_frame_free(&f);avcodec_free_context(&c);av_packet_free(&pkt);
     }
@@ -496,7 +509,9 @@ static int send(const std::string& source,const std::vector<TileConfig>& tiles){
             auto p=std::make_shared<InputPacket>();p->frame=*f;
             if(f->Type==OMTFrameType_Video){p->video.assign((const uint8_t*)f->Data,(const uint8_t*)f->Data+size_t(f->Stride)*f->Height);w=f->Width;h=f->Height;n=f->FrameRateN;d=f->FrameRateD;inter=f->Flags&OMTVideoFlags_Interlaced;lastVideo=std::chrono::steady_clock::now();++videoFrames;}
             else if(f->Type==OMTFrameType_Audio){p->audio.assign((const float*)f->Data,(const float*)f->Data+size_t(f->SamplesPerChannel)*f->Channels);
-                soundChannels=std::min(f->Channels,32);for(int c=0;c<soundChannels;++c){const float* x=p->audio.data()+size_t(c)*f->SamplesPerChannel;for(int i=0;i<f->SamplesPerChannel;++i)peak[c]=std::max(peak[c],std::fabs(x[i]));}}
+                soundChannels=std::min(f->Channels,32);float block[32]={};
+                for(int c=0;c<soundChannels;++c){const float* x=p->audio.data()+size_t(c)*f->SamplesPerChannel;for(int i=0;i<f->SamplesPerChannel;++i)block[c]=std::max(block[c],std::fabs(x[i]));peak[c]=std::max(peak[c],block[c]);}
+                fastLevels(block,0,soundChannels,soundChannels);}
             else continue;
             p->frame.Data=nullptr;if(f->Type==OMTFrameType_Video)p->gpuSlot=std::make_shared<gpu::Slot>();Shared shared=p;
             for(auto& wk:workers)wk->push(shared);
@@ -572,6 +587,9 @@ static int receive(const std::vector<std::string>& cands,const std::string& outS
     std::atomic<uint64_t> soundBlocks{0};std::atomic<int64_t> convertUs{0},convertCount{0};
     std::atomic<int> w{0},h{0},rn{0},rd{1};std::atomic<bool> inter{false};
     std::atomic<uint64_t> frames{0},errors{0};std::atomic<int64_t> lastFrameMs{-100000};
+    // Sound level for the tile: highest level of each received channel since the last status (all tracks in a row,
+    // vMix 4x stereo = channels 1..8). Guarded by tm.
+    float peak[64]={};std::vector<int> trackChannels;int64_t lastSoundMs=-100000;
     auto nowMs=[]{return int64_t(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());};
     std::thread status([&]{
         uint64_t last=0;auto t0=std::chrono::steady_clock::now();
@@ -582,7 +600,12 @@ static int receive(const std::vector<std::string>& cands,const std::string& outS
             std::string outJson="null";if(output){std::lock_guard l(om);outJson=output->status();}
             const int64_t cn=convertCount.exchange(0),cu=convertUs.exchange(0);
             std::ostringstream o;{std::lock_guard l(tm);
-            o<<"{\"signal\":"<<(nowMs()-lastFrameMs<700?"true":"false")<<",\"width\":"<<w<<",\"height\":"<<h<<",\"rate_n\":"<<rn<<",\"rate_d\":"<<rd<<",\"interlaced\":"<<(inter?"true":"false")
+            // channels known from decoded sound; none for 1.5 s (sound gone) = no bars
+            std::string levels;int total=0;for(int c:trackChannels)total+=c;
+            if(nowMs()-lastSoundMs>1500)total=0;
+            for(int c=0;c<total&&c<64;++c){if(c)levels+=',';levels+=std::to_string(peak[c]>0.00001f?std::lround(20*std::log10(peak[c])):-100);}
+            std::fill(std::begin(peak),std::end(peak),0.0f);
+            o<<"{\"levels\":["<<levels<<"],\"signal\":"<<(nowMs()-lastFrameMs<700?"true":"false")<<",\"width\":"<<w<<",\"height\":"<<h<<",\"rate_n\":"<<rn<<",\"rate_d\":"<<rd<<",\"interlaced\":"<<(inter?"true":"false")
              <<",\"fps\":"<<fpsText(fps)<<",\"codec\":"<<jsonStr(codecName)<<",\"decoder\":"<<jsonStr(decoderName)<<",\"audio\":"<<jsonStr(audioName)<<",\"frames\":"<<f<<",\"errors\":"<<errors.load()<<",\"interlace_by\":"<<interlaceBy.load()<<",\"sound_blocks\":"<<soundBlocks.load()<<",\"convert_ms\":"<<(cn?std::lround(double(cu)/cn/100)/10.0:0)<<",\"output\":"<<outJson<<"}";}
             emitJson(3,0,o.str());
         }
@@ -607,15 +630,17 @@ static int receive(const std::vector<std::string>& cands,const std::string& outS
         {std::lock_guard l(tm);codecName=avcodec_get_name(vs->codecpar->codec_id);
          if(ai>=0){auto ap=fmt->streams[ai]->codecpar;int tracks=0,total=0;for(unsigned i=0;i<fmt->nb_streams;++i){auto q=fmt->streams[i]->codecpar;if(q->codec_type==AVMEDIA_TYPE_AUDIO&&q->codec_id==ap->codec_id){++tracks;total+=q->ch_layout.nb_channels;}}
              audioName=std::string(avcodec_get_name(ap->codec_id))+" "+std::to_string(total)+"ch "+std::to_string(ap->sample_rate)+(tracks>1?" ("+std::to_string(tracks)+" tracks)":"");}}
-        // Sound is only decoded when an output needs it: one decoder per AAC track, several tracks joined (vMix: 4x stereo).
+        // Sound is always decoded (level bars of the tile; AAC costs little), handed on only when there is an output:
+        // one decoder per AAC track, several tracks joined (vMix: 4x stereo).
         std::vector<int> audioStreams;std::vector<AVCodecContext*> audioDec;AudioJoin join;
-        if(output){
+        {
             for(unsigned i=0;i<fmt->nb_streams;++i){auto ap=fmt->streams[i]->codecpar;
                 if(ap->codec_type!=AVMEDIA_TYPE_AUDIO||ap->codec_id!=AV_CODEC_ID_AAC)continue;
                 const AVCodec* a=avcodec_find_decoder(ap->codec_id);if(!a)continue;AVCodecContext* c=avcodec_alloc_context3(a);avcodec_parameters_to_context(c,ap);c->pkt_timebase=fmt->streams[i]->time_base;
                 if(avcodec_open2(c,a,nullptr)<0){avcodec_free_context(&c);LOG("AUDIO_DECODER_FAIL stream "<<i);continue;}
                 audioStreams.push_back(int(i));audioDec.push_back(c);}
             join.setTracks(int(audioStreams.size()));
+            std::lock_guard l(tm);trackChannels.assign(audioStreams.size(),0);
         }
         auto handSound=[&](std::vector<float>& planar,int count,int channels,int64_t time,int rate){std::lock_guard l(om);output->sound(planar,count,channels,time,rate);++soundBlocks;};
         AVFrame* audioFrame=av_frame_alloc();std::vector<float> planar;
@@ -625,6 +650,14 @@ static int receive(const std::vector<std::string>& cands,const std::string& outS
                 const int n=audioFrame->nb_samples,channels=audioFrame->ch_layout.nb_channels;
                 if(audioFrame->format==AV_SAMPLE_FMT_FLTP&&n>0&&channels>0&&channels<=32&&audioFrame->best_effort_timestamp!=AV_NOPTS_VALUE){
                     const int64_t time=av_rescale_q(audioFrame->best_effort_timestamp,c->pkt_timebase,AVRational{1,10000000});
+                    {float block[32]={};
+                     for(int ch=0;ch<channels;++ch){const float* x=reinterpret_cast<const float*>(audioFrame->extended_data[ch]);for(int i=0;i<n;++i)block[ch]=std::max(block[ch],std::fabs(x[i]));}
+                     std::lock_guard l(tm);
+                     if(track<trackChannels.size()){trackChannels[track]=channels;int first=0,total=0;for(size_t k=0;k<trackChannels.size();++k){if(k<track)first+=trackChannels[k];total+=trackChannels[k];}
+                         for(int ch=0;ch<channels&&first+ch<64;++ch)peak[first+ch]=std::max(peak[first+ch],block[ch]);
+                         fastLevels(block,first,channels,total);}
+                     lastSoundMs=nowMs();}
+                    if(!output){av_frame_unref(audioFrame);continue;}
                     planar.resize(size_t(n)*channels);for(int ch=0;ch<channels;++ch)std::memcpy(planar.data()+size_t(ch)*n,audioFrame->extended_data[ch],size_t(n)*4);
                     if(audioDec.size()==1)handSound(planar,n,channels,time,audioFrame->sample_rate);
                     else join.push(int(track),planar,n,channels,time,audioFrame->sample_rate,handSound);
@@ -711,7 +744,7 @@ static int receive(const std::vector<std::string>& cands,const std::string& outS
                     jsws=sws_getCachedContext(jsws,use->width,use->height,AVPixelFormat(use->format),PW,PH,AV_PIX_FMT_YUVJ420P,SWS_FAST_BILINEAR,nullptr,nullptr,nullptr);
                     if(jsws){auto cs=sws_getCoefficients(use->height>=720?SWS_CS_ITU709:SWS_CS_ITU601);sws_setColorspaceDetails(jsws,cs,use->color_range==AVCOL_RANGE_JPEG?1:0,cs,1,0,1<<16,1<<16);
                         av_frame_make_writable(jf);sws_scale(jsws,use->data,use->linesize,0,use->height,jf->data,jf->linesize);jf->pts++;
-                        if(avcodec_send_frame(jc,jf)>=0)while(avcodec_receive_packet(jc,jp)==0){emit(2,0,jp->data,size_t(jp->size));av_packet_unref(jp);}}
+                        if(avcodec_send_frame(jc,jf)>=0)while(avcodec_receive_packet(jc,jp)==0){emitFastLevels();emit(2,0,jp->data,size_t(jp->size));av_packet_unref(jp);}}
                 }
                 av_frame_unref(fr1);
             }

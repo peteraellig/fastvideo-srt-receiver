@@ -1,4 +1,6 @@
-# fastvideo SRT receiver 0.1.13
+# fastvideo SRT receiver 0.1.15
+
+Each receive tile shows a peak meter for every incoming audio channel. Audio meters update with each preview frame. With the preview disabled, they update once per second.
 
 Visit the [fastvideo SRT website](https://fastvideo.ch/srt.html) for an overview of the package.
 
@@ -16,7 +18,7 @@ Each receive tile can send decoded video and audio to an SDI output or Open Medi
 
 ## Connect your first stream
 
-1. Download the [Windows x64 installer for version 0.1.13](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v0.1.13). Install Microsoft Edge WebView2 Runtime for the application window and Blackmagic Desktop Video if you use SDI.
+1. Download the [Windows x64 installer for version 0.1.15](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v0.1.15). Install Microsoft Edge WebView2 Runtime for the application window and Blackmagic Desktop Video if you use SDI.
 2. Open **General setup → SRT setup**. Choose **Caller** to connect to a listener such as SRT Bridge. Choose **Listener** to accept connections directly from [fastvideo SRT sender](https://github.com/peteraellig/fastvideo-srt-sender). This setting applies to all five tiles.
 3. In caller mode, enter the listener address, port and stream ID. In single-port listener mode, assign a distinct stream ID to each tile and configure the sender with the matching ID. For incoming internet connections, follow the listener setup for UDP forwarding and firewall settings.
 4. Select the output on a receive tile and start it. The preview shows **NO SIGNAL** when an active tile loses its picture. To use OMT for the return feed, open the send tile settings and choose a discovered source under **OMT**, or enter its address manually. Select the encoding settings and start the send tile.
@@ -38,5 +40,5 @@ The executables are written to `bin`. To build the Windows installer, install In
 
 The receiver's own code is available under the [BSD Zero Clause License (0BSD)](LICENSE). The installer includes dynamically linked FFmpeg libraries under LGPLv3. OMT and other bundled components have their own [licence notices](licenses/).
 
-For the 9 November 2026 FFmpeg build, the release includes the [FFmpeg source code](https://github.com/peteraellig/fastvideo-srt-receiver/releases/download/v0.1.13/FFmpeg-a35157abb9-source.zip) and the [BtbN build scripts](https://github.com/peteraellig/fastvideo-srt-receiver/releases/download/v0.1.13/FFmpeg-Builds-c9fe511406-source.zip), including patches and source locations for dependencies. The [build details](third_party/ffmpeg/BUILD.txt) list the configuration and SHA-256 checksums for all five FFmpeg DLLs.
+For the 9 November 2026 FFmpeg build, the release includes the [FFmpeg source code](https://github.com/peteraellig/fastvideo-srt-receiver/releases/download/v0.1.15/FFmpeg-a35157abb9-source.zip) and the [BtbN build scripts](https://github.com/peteraellig/fastvideo-srt-receiver/releases/download/v0.1.15/FFmpeg-Builds-c9fe511406-source.zip), including patches and source locations for dependencies. The [build details](third_party/ffmpeg/BUILD.txt) list the configuration and SHA-256 checksums for all five FFmpeg DLLs.
 

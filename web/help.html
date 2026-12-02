@@ -30,6 +30,7 @@
     <dt>Decoded fps</dt><dd>pictures per second coming out of the decoder.</dd>
     <dt>Decode errors</dt><dd>damaged data the decoder reported, usually after packets were lost.</dd>
     <dt>SRT drops</dt><dd>packets SRT gave up because they came too late. Raise the latency if this number grows.</dd>
+    <dt>Levels</dt><dd>received sound: one bar per channel that arrives (all tracks in a row, e.g. 4 stereo tracks = channels 1–8), peak in the last second from −60 to 0 dBFS, red from −3 dBFS. "no sound": connected, but the stream carries no sound.</dd>
     <dt>Output</dt><dd>where the picture goes and how the output is doing. For SDI: late, dropped, repeated and black pictures, silent samples and resyncs since the output started.</dd>
   </dl>
   <p>An SDI port can be the output of one receiver only, and not while the send tile captures it. Two receivers sending OMT need different OMT names.</p>

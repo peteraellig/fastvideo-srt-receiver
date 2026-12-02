@@ -80,6 +80,9 @@ table.nets { width: 100%; border-collapse: collapse; font-size: 11px; margin-top
 .levels i { position: absolute; left: 0; right: 0; bottom: 0; background: #2fc486; opacity: .85; }
 .levels i.high { background: #e5483c; }
 .levels span { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 9px; color: #fff; text-shadow: 0 0 3px #000; }
+/* receive tile without sound: same height as the bars, a word instead */
+.levels.none { display: block; }
+.levels.none p { margin: 0; height: 34px; line-height: 34px; font-size: 11px; color: var(--dim); }
 /* Fixed lines, so values changing never move anything. */
 .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 8px; font-size: 11.5px; }
 .facts span:nth-child(odd) { color: var(--dim); white-space: nowrap; }
