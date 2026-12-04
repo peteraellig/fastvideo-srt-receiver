@@ -1,4 +1,4 @@
-# fastvideo SRT receiver 0.2.8 (up to 4K)  
+# fastvideo SRT receiver 0.2.9 (up to 4K)  
 
 Visit the [fastvideo SRT website](https://fastvideo.ch/srt.html) for an overview of the package.  
 The fastvideo SRT package includes three Windows applications. The bridge routes streams between the two endpoints. Each application has its own download.
@@ -26,7 +26,7 @@ Two UHD channels were tested at up to 60p through the full **Sender → Bridge �
 
 ## Connect your first stream
 
-1. Download the [Windows x64 installer for version 0.2.8](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v0.2.8). Install Microsoft Edge WebView2 Runtime for the application window and Blackmagic Desktop Video if you use SDI.
+1. Download the [Windows x64 installer for version 0.2.9](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v0.2.9). Install Microsoft Edge WebView2 Runtime for the application window and Blackmagic Desktop Video if you use SDI.
 2. Open **General setup → SRT setup**. Choose **Caller** to connect to a listener such as SRT Bridge. Choose **Listener** to accept connections directly from [fastvideo SRT sender](https://github.com/peteraellig/fastvideo-srt-sender). This setting applies to all five tiles.
 3. In caller mode, enter the listener address, port and stream ID. In single-port listener mode, assign a distinct stream ID to each tile and configure the sender with the matching ID. For incoming internet connections, follow the listener setup for UDP forwarding and firewall settings.
 4. Select the output on a receive tile and start it. The preview shows **NO SIGNAL** when an active tile loses its picture. To use OMT for the return feed, open the send tile settings and choose a discovered source under **OMT**, or enter its address manually. Select the encoding settings and start the send tile.
