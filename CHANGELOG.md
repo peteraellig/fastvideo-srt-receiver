@@ -1,48 +1,49 @@
-# fastvideo SRT Receiver – Änderungen
+# fastvideo SRT Receiver changelog
 
-## 0.2.8 · 4. Dezember 2026
+## 0.2.8 · 4 December 2026
 
-- NDI-Ausgang: Ton war 20 dB zu laut, jetzt richtig.
-- Empfangskachel: neue Einstellung «Audio to the output»: alle Kanäle, eine Stereogruppe 1–8 oder ein Kanal 1–16 auf beiden Seiten. Die Pegelanzeige zeigt alle empfangenen Kanäle, die ausgegebenen umrahmt.
+- Corrected the NDI output level. Audio was 20 dB too loud.
+- Each receive tile shows meters for all incoming audio channels and outlines the channels selected for output. Under **Audio to the output**, choose all channels, one stereo pair (1–8), or one mono channel (1–16) routed to both left and right.
 
-## 0.2.7 · 4. Dezember 2026
+## 0.2.7 · 4 December 2026
 
-- NDI: Jede Empfangskachel kann ihr Bild statt über OMT auch über NDI ausgeben, unter eigenem Namen. Pro Kachel entweder OMT oder NDI, nicht beides. NDI komprimiert jedes Bild auf dem Prozessor; bei 4K besser nur einen Kanal verwenden.
-- Die Sendekachel (Rückkanal) kann eine NDI-Quelle als Eingang nehmen, z. B. einen vMix-Ausgang. Die Liste wird bei jedem Öffnen des Fensters neu gesucht.
-- NDI braucht die NDI Runtime oder die NDI Tools (ndi.video/tools). Fehlen sie, steht «NDI runtime missing» in der Liste; alles andere läuft wie bisher.
+- The return-feed send tile can use an NDI source such as a vMix output. Opening the settings window refreshes the source list.
+- Each receive tile can publish a named output using either OMT or NDI. NDI compresses each frame on the CPU. For 4K, we recommend using a single NDI channel.
+- Install the NDI Runtime or [NDI Tools](https://ndi.video/tools/) to use NDI. If the runtime is missing, the source list shows “NDI runtime missing”. Other inputs and outputs remain available.
 
-## 0.2.6 · 4. Dezember 2026
+## 0.2.6 · 4 December 2026
 
-- Weniger übersprungene Bilder auf ausgelasteten Rechnern: Zurückholen von der Grafikkarte und Senden laufen jetzt gleichzeitig in zwei Abläufen statt nacheinander. Der Speicher für die Bilder wird wiederverwendet, statt für jedes 4K-Bild neu angelegt. Auf einer Arc B580 sank die Ausgabe von rund 9 ms pro Bild auf zwei parallele Stufen von 2,7 und 3,7 ms.
-- OMT bekommt das Bild direkt im Format des Decoders (NV12), die Umwandlung entfällt. Halbbilder und SDI werden wie bisher umgewandelt.
-- Die Bildabläufe sind bei Windows als Video-Wiedergabe angemeldet und werden neben vMix weniger verdrängt.
+- The receiver skips fewer frames under load. Two threads retrieve frames from the GPU and send them to the output in parallel, reusing frame buffers. On an Arc B580, the old output path took about 9 ms per frame. The two parallel stages took 2.7 ms and 3.7 ms respectively.
+- Progressive OMT output uses the decoder’s NV12 frames directly. Interlaced video and SDI output still use format conversion.
+- Windows now schedules the video threads as playback tasks so they receive more consistent CPU time when vMix is running.
 
-## 0.2.5 · 4. Dezember 2026
+## 0.2.5 · 4 December 2026
 
-- Die Verzögerung wächst nicht mehr, wenn der Rechner kurz nicht mit dem Decodieren nachkommt. Das Bild wird jetzt in einem eigenen Ablauf von der Grafikkarte geholt, der Decoder arbeitet derweil am nächsten Bild weiter. Gemessen mit 4K50: auf einer Arc B580 vorher höchstens rund 80 Bilder pro Sekunde, jetzt bis rund 400.
-- Liegt trotzdem mehr als 0,3 s Stream im Rückstand, wirft der Receiver das Wartende weg, fordert beim Sender ein Schlüsselbild an und ist danach wieder live. Im Log steht dann «BEHIND».
-- Bei «Decoder: Auto» kommt Intel QSV jetzt vor Direct3D 11, weil QSV das Bild auf Intel-Karten schneller zurückgibt.
-- Die OMT-Ausgabe verschickt das Bild ohne vorherige Kopie, ein 4K-Bild braucht rund 1 ms weniger.
+- Receive latency no longer builds up when decoding briefly falls behind. A separate thread retrieves frames from the GPU while the decoder works on the next frame. In a 4K50 throughput test on an Arc B580, the measured peak increased from about 80 to about 400 frames per second.
+- If more than 0.3 seconds of buffered stream data accumulates, the Receiver discards the backlog, requests a keyframe from the sender and resumes live playback. The log records `BEHIND`.
+- **Decoder: Auto** now prefers Intel QSV over Direct3D 11 because QSV retrieves decoded frames faster on Intel GPUs.
+- Removing a frame copy from OMT output saves about 1 ms per 4K frame.
 
-## 0.2.4 · 4. Dezember 2026
+## 0.2.4 · 4 December 2026
 
-- Rückweg (Sendekachel): Intel Quick Sync arbeitet jetzt ganz auf der Grafikkarte, wie NVIDIA: Das Bild wird einmal hochgeladen, dort umgewandelt und direkt kodiert. Bei mehreren Intel-Grafiken nimmt der Receiver die mit dem meisten eigenen Speicher, also eine Arc-Karte statt der Grafik im Prozessor.
-- Über 1080p sind bei Quick Sync zwei Bilder gleichzeitig in Arbeit. Gemessen mit 4K50 auf einer Arc B580: vorher rund 25 ms pro Bild und etwa jedes vierte Bild verworfen, jetzt 50 Bilder pro Sekunde ohne verworfene Bilder, bei höchstens einem Bild mehr Latenz.
+- Intel Quick Sync encoding on the return-feed tile now follows the NVIDIA path. Each frame is uploaded once, then converted and encoded on the GPU. On systems with multiple Intel GPUs, the Receiver selects the one with the most dedicated memory, typically an Arc card.
+- Above 1080p, Quick Sync processes two frames at a time. In a 4K50 test on an Arc B580, encoding previously took about 25 ms per frame and dropped roughly one frame in four. It now sustained 50 fps with zero dropped frames and at most one additional frame of latency.
 
-## 0.2.3 · 4. Dezember 2026
+## 0.2.3 · 4 December 2026
 
-- Rückweg (Sendekachel): Bei «Key pictures» gibt es noch vier Möglichkeiten, wie im Sender: On request, alle 2 s, jede Sekunde, Intra refresh. Wer «Intra refresh · key picture every 10 s» oder «Every second · 0.1 s buffer» eingestellt hatte, bekommt automatisch «alle 2 s».
-- Die Hilfe zu «Key pictures» ist neu geschrieben, mit Faustregel. Der falsche Satz, die SRT Bridge gebe Anforderungen von Schlüsselbildern nicht weiter, ist entfernt.
+- The return-feed send tile now offers four **Key pictures** settings: on request, every 2 seconds, every second, or intra refresh. Existing configurations using **Intra refresh · key picture every 10 s** or **Every second · 0.1 s buffer** automatically switch to a keyframe every 2 seconds.
+- Help now explains when to use each setting. Choose **On request** for a small setup using only fastvideo receivers. Use a keyframe every 2 seconds for other receivers or when serving many receivers.
+- Corrected the help text about keyframe requests. SRT Bridge has forwarded these requests since version 0.6.0.
 
-## 0.2.2 · 4. Dezember 2026 (gebaut, nicht verteilt)
+## 0.2.2 · 4 December 2026 (internal build)
 
-- Der Receiver hat ab jetzt dieselbe Versionsnummer wie der Sender, deshalb der Sprung von 0.1.22 auf 0.2.2.
-- Oben rechts steht jetzt die Version der SRT-Bibliothek, zum Beispiel «Version 0.2.2 | libsrt 1.5.7 | Peter Aellig».
-- Beim Schliessen des Fensters wird die SRT-Bibliothek sauber beendet.
-- Die SRT-Anbindung ist jetzt dieselbe Datei wie in fastvideo SRT Sender und SRT Bridge.
+- The Receiver adopted the Sender’s version numbers, moving from 0.1.22 to 0.2.2.
+- The upper-right corner now shows the SRT library version, for example `Version 0.2.2 | libsrt 1.5.7 | Peter Aellig`.
+- Closing the application window now shuts down the SRT library cleanly.
+- The Sender, Receiver and Bridge now share the same SRT integration code.
 
-## 0.1.22 · 3. Dezember 2026
+## 0.1.22 · 3 December 2026
 
-- SRT läuft jetzt über libsrt 1.5.7 von Haivision statt über gosrt. Die Bibliothek wird als srt.dll mitgeliefert. Lizenz MPL-2.0, mit mbedTLS für die Verschlüsselung.
-- Behoben: gosrt verwarf bei grossen 4K-Bildern still Pakete. Die Folge waren Lücken und dauernde Anforderungen von Schlüsselbildern. Gemessen mit 4K50 und 50 Mbit/s: 50 fps, 0 Verluste.
-- Caller, Listener auf einem Port oder auf eigenen Ports, Passphrase und Rückweg funktionieren wie bisher.
+- SRT transport moved from gosrt to Haivision libsrt 1.5.7. The installer includes the MPL-2.0-licensed `srt.dll` with mbedTLS for encryption.
+- Fixed silent packet drops on large 4K frames that caused gaps in the stream and repeated keyframe requests. A 4K50 test at 50 Mbit/s sustained 50 fps with zero losses.
+- This version retains caller mode, single-port and separate-port listener modes, passphrase support and the return feed.
