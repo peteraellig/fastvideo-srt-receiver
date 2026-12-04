@@ -1,9 +1,6 @@
-# fastvideo SRT receiver 0.2.8
+# fastvideo SRT receiver 0.2.8 (up to 4K)  
 
-Each receive tile shows a peak meter for every incoming audio channel. Audio meters update with each preview frame. With the preview disabled, they update once per second.
-
-Visit the [fastvideo SRT website](https://fastvideo.ch/srt.html) for an overview of the package.
-
+Visit the [fastvideo SRT website](https://fastvideo.ch/srt.html) for an overview of the package.  
 The fastvideo SRT package includes three Windows applications. The bridge routes streams between the two endpoints. Each application has its own download.
 
 - [fastvideo SRT Sender](https://github.com/peteraellig/fastvideo-srt-sender) sends up to four SDI feeds from the venue and receives one return feed.
@@ -18,10 +15,8 @@ Each receive tile can send decoded video and audio to SDI, OMT or NDI, or displa
 
 ## 4K operation
 
-The sender and receiver now use Haivision libsrt. The previous gosrt transport did not consistently deliver the required picture quality at 4K bitrates. The bridge used in these tests also runs libsrt and includes additional improvements for 4K.
-
-For production, we recommend one UHD channel per setup. Set **Video bitrate** to at least **25,000 kbit/s (25 Mbit/s)** per UHD channel and **SRT latency** to **more than 300 ms**.
-
+The sender and receiver now use Haivision libsrt. The previous gosrt transport did not consistently deliver the required picture quality at 4K bitrates. The bridge used in these tests also runs libsrt and includes additional improvements for 4K.  
+For 4K productions, we recommend one UHD channel per setup. Set **Video bitrate** to at least **25,000 kbit/s (25 Mbit/s)** per UHD channel and **SRT latency** to **more than 300 ms**.  
 Two UHD channels were tested at up to 60p through the full **Sender → Bridge → Receiver** chain, with both return channels running in HD. GPU capacity was the first limit in these tests.
 
 | Test system | Observed performance |
