@@ -32,12 +32,33 @@ function sourceLabel(src) {
   if (src === 'testi') return 'Test 1080i50';
   if (src === 'black') return 'Test: black + silence';
   if (src.startsWith('omt:')) return `OMT · ${src.slice(4)}`;
+  if (src.startsWith('ndi:')) return `NDI · ${src.slice(4)}`;
   const port = Number(src.split(':')[1]);
   const dev = (state?.sdi || []).find(d => d.port === port);
   return `SDI ${port}` + (dev ? ` · ${dev.name}` : '');
 }
 
 // ---- sound choices ----
+// receiving tile (0.2.8): what goes to the output; the level bars still show every received channel
+const recvSoundChoices = [
+  ['', [['all', 'All received channels']]],
+  ['One stereo group', Array.from({ length: 8 }, (_, k) => [`pair${k + 1}`, `Group ${k + 1} · channels ${2 * k + 1}+${2 * k + 2}`])],
+  ['One channel, left and right', Array.from({ length: 16 }, (_, k) => [`mono${k + 1}`, `Channel ${k + 1} on both`])],
+];
+function recvSoundLabel(s) { for (const [, list] of recvSoundChoices) for (const [v, label] of list) if (v === s) return label; return s; }
+function recvSent(s) {
+  let m;
+  if ((m = /^pair(\d+)$/.exec(s || ''))) return new Set([2 * m[1] - 1, 2 * m[1]]);
+  if ((m = /^mono(\d+)$/.exec(s || ''))) return new Set([Number(m[1])]);
+  return new Set();
+}
+{
+  const select = $('#recvSoundSelect');
+  for (const [group, list] of recvSoundChoices) {
+    const box = group ? select.appendChild(Object.assign(document.createElement('optgroup'), { label: group })) : select;
+    for (const [v, label] of list) box.appendChild(new Option(label, v));
+  }
+}
 const soundChoices = [
   ['All channels', [['all8', 'All 8 channels (4 stereo tracks)'], ['all16', 'All 16 channels (8 stereo tracks)']]],
   ['One stereo pair', [['pair1', 'Pair 1+2'], ['pair2', 'Pair 3+4'], ['pair3', 'Pair 5+6'], ['pair4', 'Pair 7+8']]],
@@ -129,6 +150,12 @@ function linkText(c) {
 }
 // Badge text while there is no connection.
 const waitBadge = s => s && s.state === 'listening' ? ['wait', '◌ Listening…'] : ['wait', '◌ Calling…'];
+// The machine could not keep up: stream data lost before decoding, and pictures the output skipped.
+function overloadText(m) {
+  const lost = m.in_overflow || 0, skipped = m.out_skipped || 0;
+  if (!lost && !skipped) return 'none';
+  return `▲ ${bytes(lost)} stream data lost · ${num(skipped)} pictures skipped`;
+}
 // facts: [label, value, wide]; the elements are kept, only their text changes.
 function setFacts(box, facts) {
   if (box.children.length !== facts.length * 2) {
@@ -255,7 +282,7 @@ function renderTile(i) {
   setFacts($('.facts', box), [
     ['Input', inp ? (inp.signal ? `${format(inp)} · ${num(inp.fps, 1)} fps` : 'no signal') : '–'],
     ['Output', m && m.out ? m.out : res],
-    ['Codec', `${codecName(c.codec)} · ${c.cbr ? 'CBR' : 'VBR'}`],
+    ['Codec', `${codecName(c.codec)} · ${c.cbr ? 'CBR' : 'VBR'} · ${keyframesText(c.keyframes)}`],
     ['Encoder', t.encoder ? backendName[t.encoder] || t.encoder : c.backend],
     ['Video', `${num(c.kbps)} kbit/s`],
     ['TS rate', c.cbr ? `${num(nominal, 2)} Mbit/s fixed` : 'variable'],
@@ -275,7 +302,7 @@ function renderTile(i) {
     ['Reported lost', s ? num(s.lost) : '–'],
     ['SRT drops', s ? num(s.drops) : '–'],
     ['Send buffer', live ? `${num(s.buf_ms)} ms` : '–'],
-    ['Pacer', live && c.cbr ? `${num(s.pace_ms)} ms` : '–'],
+    ['Send limit', live ? `${num(s.max_mbps, 1)} Mbit/s` : '–'],
     ['Overflow', s ? num(s.overflow) : '–'],
   ]);
   $('.msg', box).textContent = c.on ? (t.error || (s && !live ? s.error : '') || '') : '';
@@ -316,14 +343,14 @@ function outputText(r, m) {
   if (!o) return outLabel(r.output) + (r.output.startsWith('hdmi:') ? ' (not yet available)' : '');
   if (o.problem) return `${o.target}: ${o.problem}`;
   if (o.kind === 'sdi') return `${o.target} · ${o.mode || 'waiting for the picture'}`;
-  return `OMT ${o.target}` + (o.mode ? ` · ${o.mode}` : '') + ` · ${o.connections} connection(s)`;
+  return `${o.kind === 'ndi' ? 'NDI' : 'OMT'} ${o.target}` + (o.mode ? ` · ${o.mode}` : '') + ` · ${o.connections} connection(s)`;
 }
 // SDI counters of the card and the playout; they count since the output started.
 function outputDetail(m) {
   const o = m && m.output;
   if (!o) return '–';
   const convert = ` · convert ${num(m.convert_ms, 1)} ms`;
-  if (o.kind === 'omt') return `${num(o.pictures)} pictures sent · ${num(o.errors)} errors` + convert;
+  if (o.kind === 'omt' || o.kind === 'ndi') return `${num(o.pictures)} pictures sent · ${num(o.errors)} errors` + convert;
   return `late ${num(o.late)} · dropped ${num(o.dropped)} · repeated ${num(o.repeated)} · black ${num(o.black)} · silent samples ${num(o.silent)} · resyncs ${num(o.resyncs)} · sound wait ${num(o.sound_wait_ms)} ms` + convert;
 }
 const recvTiles = [];
@@ -359,7 +386,7 @@ function drawRecvLevels(i) {
   const lv = live ? levelsOf(i, (m && m.levels) || []) : [];
   const box = $('.levels', recvTiles[i]);
   box.title = lv.length ? `Received sound: ${lv.length} channel${lv.length > 1 ? 's' : ''}, peak of each` : 'No sound received';
-  if (lv.length) { setBars(box, lv, lv.length, new Set()); return; }
+  if (lv.length) { setBars(box, lv, lv.length, recvSent(v.config.sound)); return; }
   const text = v.on && live ? 'no sound' : '';
   if (!box.classList.contains('none') || box.textContent !== text) { box.classList.add('none'); box.innerHTML = `<p>${text}</p>`; }
 }
@@ -388,7 +415,7 @@ function renderReceiver(i) {
   setFacts($('.facts', box), [
     ['Picture', m && m.signal ? `${codecName(m.codec)} ${format(m)}` : '–'],
     ['Decoder', m ? decoderLabel[m.decoder] || m.decoder || '–' : r.decoder],
-    ['Audio', m && m.audio ? m.audio : '–'],
+    ['Audio', (m && m.audio ? m.audio : '–') + (r.sound && r.sound !== 'all' ? ` → ${recvSoundLabel(r.sound).replace(/ · .*/, '')}` : '')],
     ['Frames', m ? num(m.frames) : '–'],
     ['Stream ID', r.streamid || (isMux() ? '▲ missing' : isListener() ? 'any' : '–')],
     ['Latency', `${num(r.latency)} ms` + (v.has_passphrase ? ' · 🔒' : '')],
@@ -400,6 +427,7 @@ function renderReceiver(i) {
     ['Lost', s ? num(s.lost) : '–'],
     ['Retrans', s ? num(s.retrans) : '–'],
     ['Buffer', live ? `${num(s.buf_ms)} ms` : '–'],
+    ['Overload', m ? overloadText(m) : '–', true],
     ['Size', m && m.signal ? `${m.width}x${m.height}` : '–'],
     ['Output', outputText(r, m), true],
     ['Out detail', outputDetail(m), true],
@@ -414,7 +442,7 @@ function renderReceiver(i) {
   const img = $('img', box), lost = v.on && !img.hidden && !(live && m && m.signal);
   $('.preview', box).classList.toggle('lost', lost);
 }
-function outLabel(o) { if (o === 'none') return 'preview only'; if (o === 'omt') return 'OMT'; if (o.startsWith('hdmi:')) return `HDMI (display ${o.slice(5)})`; return sourceLabel(o).replace('SDI', 'SDI out'); }
+function outLabel(o) { if (o === 'none') return 'preview only'; if (o === 'omt') return 'OMT'; if (o === 'ndi') return 'NDI'; if (o.startsWith('hdmi:')) return `HDMI (display ${o.slice(5)})`; return sourceLabel(o).replace('SDI', 'SDI out'); }
 
 // Every refresh also adds one point to the history lines; two refreshes never run at once.
 let busy = false;
@@ -425,7 +453,7 @@ async function refresh() {
     state = await api('GET', '/api/state');
     const rateBox = $('#previewRate');
     if (document.activeElement !== rateBox) rateBox.value = String(state.preview_fps);
-    $('#credit').textContent = `Version ${state.version} | Peter Aellig`;
+    $('#credit').textContent = `Version ${state.version}${state.srt_version ? ' | libsrt ' + state.srt_version : ''} | Peter Aellig`;
     for (let i = 0; i < state.tiles.length; i++) renderTile(i);
     renderSystem();
     for (let i = 0; i < 4; i++) renderReceiver(i);
@@ -471,6 +499,8 @@ function fillSources(select, withTest) {
   };
   const omt = group('OMT', (state.omt || []).map(a => [`OMT · ${a}`, `omt:${a}`]), omtSearching ? 'searching the network …' : 'no OMT source found on the network');
   omt.appendChild(new Option('OMT · address typed in …', omtManual));
+  group('NDI', (state.ndi || []).map(a => [`NDI · ${a}`, `ndi:${a}`]),
+    omtSearching ? 'searching the network …' : state.ndi_error ? 'NDI runtime missing: ndi.video/tools' : 'no NDI source found on the network');
   group('SDI', (state.sdi || []).map(d => [`SDI ${d.port} · ${d.name}`, `sdi:${d.port}`]), 'no SDI input found');
   if (withTest) group('Test', [['Test pattern 720p50', 'test'], ['Test: 1080i50, field motion', 'testi'], ['Test: black 1080p50, silence', 'black']]);
 }
@@ -485,9 +515,9 @@ $('#srcSelect').addEventListener('change', omtAddrShow);
 // refresh() returns at once while another request is running.
 async function searchOmt() {
   try {
-    await api('POST', '/api/omt/refresh', {});
+    await Promise.all([api('POST', '/api/omt/refresh', {}), api('POST', '/api/ndi/refresh', {})]);
     const st = await api('GET', '/api/state');
-    state.omt = st.omt; state.omt_error = st.omt_error;
+    state.omt = st.omt; state.omt_error = st.omt_error; state.ndi = st.ndi; state.ndi_error = st.ndi_error;
   } catch { /* the list says what is known */ }
   omtSearching = false;
   if (!editing || editing.recv || !$('#dlg').open) return;
@@ -516,8 +546,9 @@ function openDialog(recv, i) {
       o.disabled = input || other >= 0; out.appendChild(o);
     }
     out.appendChild(new Option('OMT', 'omt'));
+    out.appendChild(new Option(state.ndi_error ? 'NDI (runtime missing)' : 'NDI', 'ndi'));
     if (![...out.options].some(o => o.value === c.output)) out.appendChild(new Option(c.output, c.output));
-    f.rname.value = c.name; f.output.value = c.output; f.decoder.value = c.decoder || 'auto'; f.omt_name.value = c.omt_name || '';
+    f.rname.value = c.name; f.output.value = c.output; f.decoder.value = c.decoder || 'auto'; f.omt_name.value = c.omt_name || ''; f.rsound.value = c.sound || 'all';
   } else {
     c = state.tiles[i].config; hasPass = state.has_passphrase[i];
     $('#dlgTitle').textContent = 'Send';
@@ -528,7 +559,7 @@ function openDialog(recv, i) {
     $('#omtAddrRow').hidden = true;
     searchOmt();
     f.name.value = c.name; f.source.value = c.source; f.codec.value = c.codec; f.backend.value = c.backend; f.preset.value = c.preset || 'p4';
-    f.resolution.value = String(c.resolution); f.kbps.value = c.kbps; f.cbr.checked = c.cbr !== false; f.sound.value = c.sound; f.akbps.value = String(c.akbps || 192);
+    f.resolution.value = String(c.resolution); f.kbps.value = c.kbps; f.cbr.checked = c.cbr !== false; f.keyframes.value = ['key1', 'key2', 'refresh'].includes(c.keyframes) ? c.keyframes : 'request'; f.sound.value = c.sound; f.akbps.value = String(c.akbps || 192);
   }
   // One mode for all tiles (SRT setup): a caller needs the address it calls, a listener only its port.
   const listen = isListener(), mux = isMux(), srt = state.srt, port = portOf(c);
@@ -581,7 +612,7 @@ $('#dlgSave').onclick = async ev => {
   const srt = { host: f.host.value.trim(), port: Number(f.port.value), streamid: f.streamid.value.trim(), passphrase: f.passphrase.value, latency: Number(f.latency.value), keylen: isListener() ? 0 : Number(f.keylen.value), keep_passphrase: keep, default_passphrase: useDef };
   try {
     if (editing.recv) {
-      await api('PUT', `/api/receivers/${editing.i + 1}`, { ...srt, name: f.rname.value, output: f.output.value, decoder: f.decoder.value, omt_name: f.omt_name.value });
+      await api('PUT', `/api/receivers/${editing.i + 1}`, { ...srt, name: f.rname.value, output: f.output.value, decoder: f.decoder.value, omt_name: f.omt_name.value, sound: f.rsound.value });
     } else {
       let source = f.source.value;
       if (source === omtManual) {
@@ -590,7 +621,7 @@ $('#dlgSave').onclick = async ev => {
         source = 'omt:' + addr;
       }
       await api('PUT', `/api/tiles/${editing.i + 1}`, { ...srt, name: f.name.value, source, codec: f.codec.value, backend: f.backend.value, preset: f.preset.value,
-        resolution: Number(f.resolution.value), kbps: Number(f.kbps.value), cbr: f.cbr.checked, sound: f.sound.value, akbps: Number(f.akbps.value) });
+        resolution: Number(f.resolution.value), kbps: Number(f.kbps.value), cbr: f.cbr.checked, keyframes: f.keyframes.value, sound: f.sound.value, akbps: Number(f.akbps.value) });
     }
     $('#dlg').close();
     refresh();
@@ -924,3 +955,8 @@ refresh().then(() => {
 });
 setInterval(refresh, 1000);
 pollPreviews();
+
+// Short text of the key picture setting for the Codec fact.
+function keyframesText(k) {
+  return ({ key1: 'key 1 s', key2: 'key 2 s', refresh: 'intra refresh' })[k] || 'key on request';
+}

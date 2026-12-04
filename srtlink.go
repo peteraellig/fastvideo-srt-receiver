@@ -2,20 +2,15 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"log"
-	"net"
 	"sync"
 	"sync/atomic"
-	"time"
-
-	srt "github.com/datarhei/gosrt"
 )
 
-// srtLink opens the SRT connections of one tile, as caller (dials the listener, for example SRT Bridge) or as
-// listener (waits for a caller, for example FastVideo Streamer calling this PC directly). A listener either shares
-// one port with the other tiles (mux, the stream ID chooses the tile; srtmux.go) or has a port of its own. It takes
-// one connection at a time; further callers are turned away while one is connected.
+// srtLink opens the SRT connections of one tile on libsrt (srtlib.go), as caller (dials the listener, for example
+// SRT Bridge) or as listener (waits for a caller, for example FastVideo Sender calling this PC directly). A listener
+// either shares one port with the other tiles (mux, the stream ID chooses the tile; srtmux.go) or has a port of its
+// own. It takes one connection at a time; further callers are turned away in the handshake while one is connected.
 // Lock order: l.mu before muxMu.
 type srtLink struct {
 	who      string // "receiver 2", "send tile", for the log
@@ -27,12 +22,13 @@ type srtLink struct {
 	pass     string
 	keyLen   int // caller with passphrase: 16, 24 or 32; a listener takes what the caller uses
 	latency  int
+	sndBuf   int // caller: send buffer in bytes (send tiles), 0 = libsrt default
 
 	mu         sync.Mutex
-	ln         srt.Listener
+	ln         *srtListener
 	registered bool // mux: on the shared port
 	closed     bool
-	conns      chan srt.Conn
+	conns      chan *srtConn
 	busy       atomic.Bool
 }
 
@@ -40,51 +36,33 @@ var errStopped = errors.New("stopped")
 
 func newSrtLink(who string, ls linkSetup, host string, port int, streamID, pass string, latency int) *srtLink {
 	l := &srtLink{who: who, listen: ls.Mode == "listener", host: ls.linkHost(host), port: port, streamID: streamID, pass: pass,
-		keyLen: ls.KeyLen, latency: latency, conns: make(chan srt.Conn, 1)}
+		keyLen: ls.KeyLen, latency: latency, conns: make(chan *srtConn, 1)}
 	if l.listen && ls.MuxPort > 0 {
 		l.mux, l.port, l.latency = true, ls.MuxPort, ls.MuxLatency
 	}
 	return l
 }
 
-func (l *srtLink) config() srt.Config {
-	c := srt.DefaultConfig()
-	lat := time.Duration(l.latency) * time.Millisecond
-	c.ReceiverLatency, c.PeerLatency = lat, lat
-	return c
-}
-
-// bindAddr: the listener's local address; empty host = all interfaces, IPv4 and IPv6 (as SRT Bridge).
-// Not 0.0.0.0: Windows resolves "localhost" to ::1 first, and a caller with "localhost" never reached
-// an IPv4-only listener.
-func (l *srtLink) bindAddr() string {
-	if l.host == "" {
-		return net.JoinHostPort("", fmt.Sprint(l.port))
-	}
-	return targetAddr(l.host, l.port)
-}
+// bindAddr: the listener's local address as text (key of the shared ports); empty host = all interfaces.
+func (l *srtLink) bindAddr() string { return targetAddr(l.host, l.port) }
 
 // connect returns the next connection and the peer's address. A caller dials once (the tile retries);
 // a listener waits until a caller is accepted or quit closes.
-func (l *srtLink) connect(quit <-chan struct{}) (srt.Conn, string, error) {
+func (l *srtLink) connect(quit <-chan struct{}) (*srtConn, string, error) {
 	if !l.listen {
-		c := l.config()
-		c.StreamId, c.Passphrase = l.streamID, l.pass
-		if l.keyLen == 24 || l.keyLen == 32 {
-			c.PBKeylen = l.keyLen
-		}
-		conn, err := srt.Dial("srt", targetAddr(l.host, l.port), c)
+		conn, err := srtDial(l.host, l.port, srtOptions{LatencyMs: l.latency, StreamID: l.streamID, Passphrase: l.pass,
+			KeyLen: l.keyLen, SndBuf: l.sndBuf}, quit)
 		if err != nil {
 			return nil, "", err
 		}
-		return conn, targetAddr(l.host, l.port), nil
+		return conn, conn.Peer(), nil
 	}
 	if err := l.ensureListener(); err != nil {
 		return nil, "", err
 	}
 	select {
 	case conn := <-l.conns:
-		return conn, conn.RemoteAddr().String(), nil
+		return conn, conn.Peer(), nil
 	case <-quit:
 		return nil, "", errStopped
 	}
@@ -134,9 +112,15 @@ func (l *srtLink) ensureListener() error {
 	if l.ln != nil {
 		return nil
 	}
-	ln, err := srt.Listen("srt", l.bindAddr(), l.config())
+	ln, err := srtListen(l.host, l.port, srtOptions{LatencyMs: l.latency}, func(id, peer string) (string, int) {
+		if l.streamID != "" && id != l.streamID {
+			log.Printf("%s: caller %s (stream id %q) turned away: this tile expects stream id %q", l.who, peer, id, l.streamID)
+			return "", srtRejNotFound
+		}
+		return l.check(id, peer)
+	})
 	if err != nil {
-		return fmt.Errorf("cannot listen on %s: %v", l.bindAddr(), err)
+		return err
 	}
 	l.ln = ln
 	log.Printf("%s: listening on %s", l.who, l.bindAddr())
@@ -144,52 +128,38 @@ func (l *srtLink) ensureListener() error {
 	return nil
 }
 
+// check runs in the handshake of a call meant for this tile: one caller at a time, and the passphrase this call
+// needs. libsrt itself turns away a wrong passphrase and a call with or without encryption that does not match.
+func (l *srtLink) check(id, peer string) (string, int) {
+	if l.busy.Load() {
+		log.Printf("%s: caller %s (stream id %q) turned away: another caller is connected", l.who, peer, id)
+		return "", srtRejConflict
+	}
+	return l.pass, 0
+}
+
 // accept serves the tile's own port.
-func (l *srtLink) accept(ln srt.Listener) {
+func (l *srtLink) accept(ln *srtListener) {
 	for {
-		req, err := ln.Accept2()
+		conn, _, err := ln.Accept()
 		if err != nil {
 			l.mu.Lock()
-			if l.ln == ln { // closed by the library, not by close(): listen again at the next connect
+			if l.ln == ln { // ended by the library, not by close(): listen again at the next connect
 				l.ln = nil
+				ln.Close()
 			}
 			l.mu.Unlock()
 			return
 		}
-		if l.streamID != "" && req.StreamId() != l.streamID {
-			log.Printf("%s: caller %s (stream id %q) turned away: this tile expects stream id %q", l.who, req.RemoteAddr(), req.StreamId(), l.streamID)
-			req.Reject(srt.REJX_NOTFOUND)
-			continue
-		}
-		l.offer(req)
+		l.take(conn)
 	}
 }
 
-// offer checks a call meant for this tile (passphrase, one caller at a time) and hands the connection over.
-func (l *srtLink) offer(req srt.ConnRequest) {
-	from, id := req.RemoteAddr().String(), req.StreamId()
-	reject := func(r srt.RejectionReason, why string) {
-		log.Printf("%s: caller %s (stream id %q) turned away: %s", l.who, from, id, why)
-		req.Reject(r)
-	}
-	switch {
-	case l.pass != "" && !req.IsEncrypted():
-		reject(srt.REJ_UNSECURE, "no passphrase")
-		return
-	case l.pass == "" && req.IsEncrypted():
-		reject(srt.REJ_UNSECURE, "encrypted, but this tile has no passphrase")
-		return
-	case l.pass != "" && req.SetPassphrase(l.pass) != nil:
-		reject(srt.REJ_BADSECRET, "wrong passphrase")
-		return
-	case !l.busy.CompareAndSwap(false, true):
-		reject(srt.REJX_CONFLICT, "another caller is connected")
-		return
-	}
-	conn, err := req.Accept()
-	if err != nil {
-		l.busy.Store(false)
-		log.Printf("%s: accepting %s failed: %v", l.who, from, err)
+// take hands an accepted connection to the tile (room for one: busy keeps a second one out).
+func (l *srtLink) take(conn *srtConn) {
+	if !l.busy.CompareAndSwap(false, true) {
+		log.Printf("%s: caller %s turned away: another caller is connected", l.who, conn.Peer())
+		conn.Close()
 		return
 	}
 	l.mu.Lock()
@@ -198,5 +168,5 @@ func (l *srtLink) offer(req srt.ConnRequest) {
 		conn.Close()
 		return
 	}
-	l.conns <- conn // room for one: busy keeps a second one out
+	l.conns <- conn
 }

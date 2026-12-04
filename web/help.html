@@ -14,7 +14,7 @@
   <p><b>fastvideo SRT receiver</b> is the counterpart of <b>fastvideo SRT streamer</b>: it receives up to <b>four SRT streams</b> and sends <b>one</b> back (for example a return feed to the location).</p>
   <ul>
     <li><b>The receiver is a caller or a listener</b>, one mode for all five tiles (General setup → <b>SRT setup…</b>). As <b>caller</b> every tile calls a listener (for example SRT Bridge) by address, port and stream ID. As <b>listener</b> the tiles wait for their callers, for example fastvideo SRT streamer calling this PC directly, without SRT Bridge: normally all on <b>one port</b>, told apart by the stream ID as in SRT Bridge (see Listener · port forwarding).</li>
-    <li><b>Receiving:</b> H.264 or H.265 in MPEG-TS, decoded by NVIDIA, Direct3D 11, Intel Quick Sync or software. Picture and sound go to an SDI output, to OMT, or are only shown in the preview.</li>
+    <li><b>Receiving:</b> H.264 or H.265 in MPEG-TS, decoded by NVIDIA, Direct3D 11, Intel Quick Sync or software. Picture and sound go to an SDI output, to OMT or NDI, or are only shown in the preview.</li>
     <li><b>Sending:</b> one SDI input (or a test signal) as H.264 or H.265 with CBR, encoded by NVIDIA, Intel Quick Sync or software, with AAC sound from one stereo pair up to 16 channels.</li>
     <li>Every receive tile has its own process. Starting, stopping or changing one tile does not interrupt the others.</li>
     <li>A tile with a connection is <b>green</b>. The label in its top right corner says in words what is going on.</li>
@@ -29,11 +29,12 @@
     <dt>RTT ms</dt><dd>round trip time to the listener. Marked when it is more than a quarter of the SRT latency.</dd>
     <dt>Decoded fps</dt><dd>pictures per second coming out of the decoder.</dd>
     <dt>Decode errors</dt><dd>damaged data the decoder reported, usually after packets were lost.</dd>
+    <dt>Overload</dt><dd>this computer could not keep up with the stream: data lost before the decoder (gives picture errors until the next key frame) and pictures the SDI/OMT output skipped. "none" is the normal value.</dd>
     <dt>SRT drops</dt><dd>packets SRT gave up because they came too late. Raise the latency if this number grows.</dd>
     <dt>Levels</dt><dd>received sound: one bar per channel that arrives (all tracks in a row, e.g. 4 stereo tracks = channels 1–8), peak in the last second from −60 to 0 dBFS, red from −3 dBFS. "no sound": connected, but the stream carries no sound.</dd>
     <dt>Output</dt><dd>where the picture goes and how the output is doing. For SDI: late, dropped, repeated and black pictures, silent samples and resyncs since the output started.</dd>
   </dl>
-  <p>An SDI port can be the output of one receiver only, and not while the send tile captures it. Two receivers sending OMT need different OMT names.</p>
+  <p>An SDI port can be the output of one receiver only, and not while the send tile captures it. Two receivers sending OMT (or NDI) need different names.</p>
 </section>
 
 <section id="h-send">
@@ -50,10 +51,12 @@
 <section id="h-settings">
   <h3>Settings (⚙ in every tile)</h3>
   <dl>
-    <dt>Decoder</dt><dd>Auto tries NVIDIA, Direct3D 11, Intel and software in this order, as far as the start check found them. If a decoder does not deliver pictures, the next one is taken.</dd>
-    <dt>Output</dt><dd>No output (preview only), an SDI output port, or OMT under the given name.</dd>
-    <dt>Input, codec, encoder</dt><dd>send tile only: an OMT source (e.g. a vMix output; the list is searched anew each time the window opens, «address typed in …» for a source the search does not see), an SDI port or a test signal; H.264 or H.265, encoder. Only encoders that kept CBR in the start check can be used.</dd>
+    <dt>Decoder</dt><dd>Auto tries NVIDIA, Intel, Direct3D 11 and software in this order, as far as the start check found them. If a decoder does not deliver pictures, the next one is taken.</dd>
+    <dt>Output</dt><dd>No output (preview only), an SDI output port, or OMT or NDI under the given name (either OMT or NDI).</dd>
+    <dt>Audio to the output</dt><dd>All received channels, one stereo group (1&ndash;8, channels 1+2 &hellip; 15+16) or one channel (1&ndash;16) on both sides. The level bars always show every received channel; the ones going to the output are framed.</dd>
+    <dt>Input, codec, encoder</dt><dd>send tile only: an OMT or NDI source (e.g. a vMix output; the list is searched anew each time the window opens, «address typed in …» for a source the search does not see), an SDI port or a test signal; H.264 or H.265, encoder. Only encoders that kept CBR in the start check can be used.</dd>
     <dt>CBR</dt><dd>constant stream, also with a black or still picture (the stream is filled up). Off: variable bitrate up to the given value.</dd>
+    <dt>Key pictures</dt><dd>Send tile only (the way back). A receiver can only start a picture at a key picture. Which choice:<ul><li><b>On request</b> (standard) · only fastvideo programs receive (receiver, sender), directly or through SRT Bridge: no periodic key picture, so the picture neither pumps nor jolts and no large picture holds the stream back. A key picture comes when the encoder starts, when a receiver connects, and when a fastvideo program asks for one because data went missing; it has a clean picture again within a fraction of a second. SRT Bridge (0.6.0 and later) passes the requests on, at most one every 2 s per signal.</li><li><b>Key picture every 2 s · 1 s buffer</b> · vMix, OBS, other devices, and many receivers on the same signal: they never ask, so after a loss they need up to 2 s. The key picture hardly shows. On a line that only just carries the bitrate a key picture can take up to 1 s to arrive (SRT latency at least 1000 ms there).</li><li><b>Key picture every second · 1 s buffer</b> · as every 2 s, recovers faster; at the same bitrate the picture is a little less sharp.</li><li><b>Intra refresh</b> · lowest latency: every picture renews a stripe instead of sending a whole key picture. At 4K the stripe can be seen wandering down the picture.</li></ul>Rule of thumb: only fastvideo programs receive → On request; anything else, or many receivers → every 2 s. Settings with the earlier choices «Intra refresh · key picture every 10 s» and «Every second · 0.1 s buffer» become every 2 s.</dd>
     <dt>SRT</dt><dd>as caller: address, port and stream ID of the listener; as listener on one port for all (mux): only the stream ID, which every tile needs and which must differ from the others (port and latency come from SRT setup); as listener with a port per tile: the UDP port and the stream ID it accepts (empty = any). Passphrase (10 to 79 characters or empty) in all modes. "Use default" takes address, port, latency and passphrase from SRT setup.</dd>
   </dl>
 </section>
@@ -94,4 +97,10 @@
     <li>NVIDIA cards: set "Power management mode: Prefer maximum performance" in the NVIDIA Control Panel (Global Settings).</li>
     <li>Set the Windows power plan to "High performance".</li>
   </ul>
+</section>
+<section>
+  <h2>NDI</h2>
+  <p>NDI works like OMT: as an input of a send tile and as the output of a receiving tile, under its own name. Each receiving tile sends either OMT or NDI, never both. NDI compresses every picture on the processor, at 4K noticeably more than OMT; with 4K use one channel only.</p>
+  <p>NDI needs the NDI Runtime or NDI Tools on this computer (<a href="https://ndi.video/tools/" target="_blank" rel="noopener">ndi.video/tools</a>). Without it the lists say &laquo;NDI runtime missing&raquo;; everything else works as before.</p>
+  <p class="small">NDI&reg; is a registered trademark of Vizrt NDI AB.</p>
 </section>

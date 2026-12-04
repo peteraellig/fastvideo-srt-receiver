@@ -23,6 +23,7 @@ type TileConfig struct {
 	Resolution int    `json:"resolution"` // output height: 0 = as the input, 1080, 720, 540, 360
 	Kbps       int    `json:"kbps"`       // video bitrate
 	CBR        bool   `json:"cbr"`        // constant stream: encoder CBR and the transport stream padded to a fixed rate (default)
+	Keyframes  string `json:"keyframes"`  // "" or "request" = key picture only at the start and when the receiver asks (default, 0.2 s buffer); "key2" / "key1" = every 2 s / 1 s, 1 s buffer; "refresh" = intra refresh
 	Sound      string `json:"sound"`      // "none", "pair1".."pair4", "mono1".."mono8" (one channel left and right), "all8", "all16"
 	AudioKbps  int    `json:"akbps"`      // AAC bitrate of each stereo track
 	Audio      int    `json:"audio,omitempty"` // older configurations: pair 1..4, 0 = none
@@ -65,8 +66,9 @@ type ReceiverConfig struct {
 	Passphrase string `json:"passphrase"`
 	LatencyMs  int    `json:"latency"`
 	Decoder    string `json:"decoder"` // "auto", "nvidia", "d3d11", "intel", "software"
-	Output     string `json:"output"`  // "sdi:N", "omt", "hdmi:N"
-	OmtName    string `json:"omt_name"`
+	Output     string `json:"output"`  // "sdi:N", "omt", "ndi", "hdmi:N"
+	OmtName    string `json:"omt_name"` // name of the OMT or NDI output
+	Sound      string `json:"sound"`    // to the output: "all", "pair1".."pair8", "mono1".."mono16" (0.2.8)
 	TileKeyLen int    `json:"keylen,omitempty"` // caller with passphrase: 16, 24, 32; 0 = as in SRT setup
 	linkSetup
 }
@@ -105,12 +107,20 @@ func defaultConfig() Config {
 	}
 	for i := range c.Receivers {
 		c.Receivers[i] = ReceiverConfig{Name: fmt.Sprintf("Receive %d", i+1), Port: 9001, StreamID: fmt.Sprintf("recv%d", i+1), LatencyMs: 200,
-			Decoder: "auto", Output: "none", OmtName: defaultOmtName(i)}
+			Decoder: "auto", Output: "none", OmtName: defaultOmtName(i), Sound: "all"}
 	}
 	return c
 }
 
 // migrateSound fills the fields older configurations do not have.
+// migrateKeyframes: "refresh10" (intra refresh + key picture every 10 s) and "second" (every second, 0.1 s buffer)
+// were dropped in 0.2.3 (Peter 2026-12-04: four choices are enough); both become "key2".
+func (t *TileConfig) migrateKeyframes() {
+	if t.Keyframes == "refresh10" || t.Keyframes == "second" {
+		t.Keyframes = "key2"
+	}
+}
+
 func (t *TileConfig) migrateSound() {
 	if t.Sound == "" {
 		switch {
@@ -180,7 +190,7 @@ func (t *TileConfig) validate() error {
 	if len(t.Name) > 40 {
 		return errors.New("the name is longer than 40 characters")
 	}
-	if t.Source != "test" && t.Source != "testi" && t.Source != "black" && !validSDI(t.Source) && !validOMT(t.Source) {
+	if t.Source != "test" && t.Source != "testi" && t.Source != "black" && !validSDI(t.Source) && !validOMT(t.Source) && !validNDI(t.Source) {
 		return errors.New("unknown input")
 	}
 	if t.Codec != "h264" && t.Codec != "hevc" {
@@ -204,6 +214,7 @@ func (t *TileConfig) validate() error {
 		return errors.New("the bitrate must be between 300 and 50000 kbit/s")
 	}
 	t.migrateSound()
+	t.migrateKeyframes()
 	if _, ok := soundTracks(t.Sound); !ok {
 		return errors.New("unknown audio choice")
 	}
@@ -238,10 +249,16 @@ func (r *ReceiverConfig) validate() error {
 		r.OmtName = "FastVideo Receiver"
 	}
 	if len(r.OmtName) > 60 || strings.IndexFunc(r.OmtName, func(c rune) bool { return c < 32 || c > 126 || c == '(' || c == ')' }) >= 0 {
-		return errors.New("the OMT name: up to 60 plain characters without brackets")
+		return errors.New("the OMT/NDI name: up to 60 plain characters without brackets")
 	}
-	if r.Output != "none" && !validSDI(r.Output) && r.Output != "omt" && !strings.HasPrefix(r.Output, "hdmi:") {
+	if r.Output != "none" && !validSDI(r.Output) && r.Output != "omt" && r.Output != "ndi" && !strings.HasPrefix(r.Output, "hdmi:") {
 		return errors.New("unknown output")
+	}
+	if r.Sound == "" {
+		r.Sound = "all" // older configurations
+	}
+	if !validRecvSound(r.Sound) {
+		return errors.New("unknown audio choice")
 	}
 	if !validTileKeyLen(r.TileKeyLen) {
 		return errors.New("the key length must be AES-128, AES-192, AES-256 or as in SRT setup")
@@ -260,6 +277,31 @@ func validOMT(s string) bool {
 		return false
 	}
 	return strings.IndexFunc(a, func(c rune) bool { return c < 32 || c == 127 }) < 0
+}
+
+// validNDI: "ndi:" followed by an NDI source name as the search lists it ("HOST (name)"), plain characters only.
+func validNDI(s string) bool {
+	a, ok := strings.CutPrefix(s, "ndi:")
+	if !ok || strings.TrimSpace(a) == "" || len(a) > 200 {
+		return false
+	}
+	return strings.IndexFunc(a, func(c rune) bool { return c < 32 || c == 127 }) < 0
+}
+
+// validRecvSound: sound a receiving tile passes to its output (0.2.8): "all", "pair1".."pair8" (stereo group),
+// "mono1".."mono16" (that channel left and right).
+func validRecvSound(s string) bool {
+	if s == "all" {
+		return true
+	}
+	var n int
+	if _, err := fmt.Sscanf(s, "pair%d", &n); err == nil && n >= 1 && n <= 8 && s == fmt.Sprintf("pair%d", n) {
+		return true
+	}
+	if _, err := fmt.Sscanf(s, "mono%d", &n); err == nil && n >= 1 && n <= 16 && s == fmt.Sprintf("mono%d", n) {
+		return true
+	}
+	return false
 }
 
 func validSDI(s string) bool {
@@ -359,6 +401,7 @@ func loadConfig(path string) (Config, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		for i := range c.Tiles {
 			c.Tiles[i].migrateSound()
+			c.Tiles[i].migrateKeyframes()
 		}
 		return c, saveConfig(path, c)
 	}
@@ -397,6 +440,7 @@ func loadConfig(path string) (Config, error) {
 			}
 		}
 		c.Tiles[i].migrateSound()
+		c.Tiles[i].migrateKeyframes()
 	}
 	return c, nil
 }

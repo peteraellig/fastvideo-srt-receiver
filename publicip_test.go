@@ -7,7 +7,7 @@ import (
 )
 
 func TestPublicIPv4(t *testing.T) {
-	for ip, want := range map[string]bool{"1.1.1.1": true, "192.168.1.113": false, "100.64.1.2": false, "10.0.0.1": false, "8.8.8.8": true, "": false, "fe80::1": false} {
+	for ip, want := range map[string]bool{"31.164.141.224": true, "192.168.1.113": false, "100.64.1.2": false, "10.0.0.1": false, "8.8.8.8": true, "": false, "fe80::1": false} {
 		if publicIPv4(ip) != want {
 			t.Errorf("%q: want %v", ip, want)
 		}

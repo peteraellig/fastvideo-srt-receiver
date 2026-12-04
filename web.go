@@ -240,6 +240,11 @@ func newWebServer(e *Engine) http.Handler {
 		e.refreshOMT()
 		answer(w, nil)
 	}))
+	// The same for the NDI sources (0.2.7).
+	mux.HandleFunc("POST /api/ndi/refresh", sameOrigin(func(w http.ResponseWriter, r *http.Request) {
+		e.refreshNDI()
+		answer(w, nil)
+	}))
 	// One waiting request serves all pictures (a browser only opens a few connections per host): it answers as soon
 	// as one tile has a newer picture than "have" says, at the latest after half a second.
 	mux.HandleFunc("GET /api/previews", func(w http.ResponseWriter, r *http.Request) {
