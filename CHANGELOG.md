@@ -1,7 +1,8 @@
 # fastvideo SRT Receiver changelog
 
-## 0.2.8 · 4 December 2026
+## 0.2.9 · 4 December 2026
 
+- Added license information to the main screen
 - Corrected the NDI output level. Audio was 20 dB too loud.
 - Each receive tile shows meters for all incoming audio channels and outlines the channels selected for output. Under **Audio to the output**, choose all channels, one stereo pair (1–8), or one mono channel (1–16) routed to both left and right.
 - The return-feed send tile can use an NDI source such as a vMix output. Opening the settings window refreshes the source list.
