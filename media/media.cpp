@@ -63,6 +63,7 @@ extern "C" {
 #include "gpu_path.h"
 #include "interlace_sei.h"
 #include "cpu_convert.h"
+#include "crash_report.h"
 #include "param_repeat.h"
 
 #ifndef STREAMER_VERSION
@@ -995,6 +996,7 @@ static void noPowerThrottling(){
 }
 
 int main(int,char**){
+    crash::install();   // a native crash writes its cause to stderr (ERROR line), see crash_report.h
     av_log_set_level(AV_LOG_ERROR);
     noPowerThrottling();
     // The arguments as UTF-8 from the wide command line: OMT names may hold any character.

@@ -1,5 +1,9 @@
 # fastvideo SRT Receiver changelog
 
+## 0.2.10 · 6 December 2026
+
+- Improved error handling.
+
 ## 0.2.9 · 4 December 2026
 
 - Added license information to the main screen
