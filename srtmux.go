@@ -13,12 +13,11 @@ import (
 )
 
 type muxPort struct {
-	addr    string
-	host    string
-	port    int
-	latency int
-	ln      *srtListener
-	links   map[string]*srtLink // by stream ID
+	addr  string
+	host  string
+	port  int
+	ln    *srtListener
+	links map[string]*srtLink // by stream ID
 }
 
 var (
@@ -26,9 +25,8 @@ var (
 	muxPorts = map[string]*muxPort{} // by local address
 )
 
-// muxRegister adds a tile to the shared port of addr and opens it when it is the first one. A different latency
-// opens the port anew (all tiles have the same latency in mux mode, so this only happens while they restart).
-func muxRegister(addr string, latency int, l *srtLink) error {
+// muxRegister adds a tile to the shared port of addr and opens it when it is the first one.
+func muxRegister(addr string, l *srtLink) error {
 	if l.streamID == "" {
 		return errors.New("one port for all (mux): this tile needs its own stream ID")
 	}
@@ -41,20 +39,12 @@ func muxRegister(addr string, latency int, l *srtLink) error {
 	if o := p.links[l.streamID]; o != nil && o != l {
 		return fmt.Errorf("stream ID %q is also used by %s", l.streamID, o.who)
 	}
-	if p.ln != nil && p.latency != latency {
-		old := p.ln
-		p.ln = nil // its accept loop sees that p.ln is no longer the listener and ends
-		// Closed without muxMu (its handshake check takes muxMu), and before the new one binds the same port.
-		muxMu.Unlock()
-		old.Close()
-		muxMu.Lock()
-	}
 	if p.ln == nil {
-		ln, err := p.open(latency)
+		ln, err := p.open()
 		if err != nil {
 			return err
 		}
-		p.ln, p.latency = ln, latency
+		p.ln = ln
 		log.Printf("mux: listening on %s for all tiles (stream ID chooses the tile)", addr)
 		go p.accept(ln)
 	}
@@ -63,8 +53,10 @@ func muxRegister(addr string, latency int, l *srtLink) error {
 	return nil
 }
 
-func (p *muxPort) open(latency int) (*srtListener, error) {
-	return srtListen(p.host, p.port, srtOptions{LatencyMs: latency}, func(id, peer string) (string, int) {
+// open: every call gets the latency of the tile its stream ID names, set on the new connection during the
+// handshake (0.2.12; before, all tiles had the latency of SRT setup). The port itself starts at the minimum.
+func (p *muxPort) open() (*srtListener, error) {
+	return srtListenSock(p.host, p.port, srtOptions{LatencyMs: 20}, func(sock srtSocket, id, peer string) (string, int) {
 		muxMu.Lock()
 		l := p.links[id]
 		muxMu.Unlock()
@@ -72,7 +64,13 @@ func (p *muxPort) open(latency int) (*srtListener, error) {
 			log.Printf("mux %s: caller %s (stream id %q) turned away: no tile has this stream ID", p.addr, peer, id)
 			return "", srtRejNotFound
 		}
-		return l.check(id, peer)
+		pass, reject := l.check(id, peer)
+		if reject == 0 {
+			if err := sock.setInt32(srtoLATENCY, int32(l.latency)); err != nil {
+				log.Printf("%s: latency %d ms not set: %v", l.who, l.latency, err)
+			}
+		}
+		return pass, reject
 	})
 }
 
@@ -134,7 +132,7 @@ func (p *muxPort) reopen() {
 			muxMu.Unlock()
 			return
 		}
-		ln, err := p.open(p.latency)
+		ln, err := p.open()
 		if err == nil {
 			p.ln = ln
 			go p.accept(ln)

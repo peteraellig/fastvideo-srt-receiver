@@ -42,10 +42,9 @@ type linkSetup struct {
 	Mode   string `json:"-"` // "caller" or "listener"
 	Bind   string `json:"-"` // listener: local address to wait on, empty = all
 	KeyLen int    `json:"-"` // caller with passphrase: AES key length in bytes (16, 24, 32)
-	// Listener on the shared port (mux): all tiles wait on this port with this latency, the stream ID chooses the
-	// tile. 0 = each tile on its own port.
-	MuxPort    int `json:"-"`
-	MuxLatency int `json:"-"`
+	// Listener on the shared port (mux): all tiles wait on this port, the stream ID chooses the tile; each tile
+	// keeps its own latency. 0 = each tile on its own port.
+	MuxPort int `json:"-"`
 }
 
 // linkHost: the address the SRT link uses, the listener to call or the local address to wait on.
@@ -88,6 +87,8 @@ type Config struct {
 	DefaultPort int           `json:"default_port"`
 	DefaultLatency int        `json:"default_latency"` // SRT latency in ms
 	DefaultPass string        `json:"default_passphrase"`
+	// false = written before 0.2.12, when the tiles on the shared port ran with DefaultLatency (see muxLatencies).
+	MuxTileLatency bool `json:"mux_tile_latency"`
 	PreviewFPS float64        `json:"preview_fps"` // preview pictures per second, 0 = off
 	Production string         `json:"production"`  // name of the production last saved or loaded
 	// The receiver is the counterpart of the streamer: four receiving tiles, one sending tile (the return feed).
@@ -363,6 +364,17 @@ func (c *Config) normalizeSrt() {
 // muxed: every tile waits on the one shared port.
 func (c Config) muxed() bool { return c.SrtMode == "listener" && c.ListenPorts == "mux" }
 
+// muxLatencies: before 0.2.12 all tiles on the shared port ran with the latency of SRT setup, whatever the tile
+// said. Settings from then keep what was really in use: the tiles take that value over once.
+func muxLatencies(latency int, receivers []ReceiverConfig, tiles []TileConfig) {
+	for i := range receivers {
+		receivers[i].LatencyMs = latency
+	}
+	for i := range tiles {
+		tiles[i].LatencyMs = latency
+	}
+}
+
 // muxIDProblem: on the shared port the stream ID tells the tiles apart, so each needs its own (not empty).
 func muxIDProblem(c Config) error {
 	seen := map[string]string{}
@@ -403,6 +415,7 @@ func loadConfig(path string) (Config, error) {
 			c.Tiles[i].migrateSound()
 			c.Tiles[i].migrateKeyframes()
 		}
+		c.MuxTileLatency = true
 		return c, saveConfig(path, c)
 	}
 	if err != nil {
@@ -441,6 +454,12 @@ func loadConfig(path string) (Config, error) {
 		}
 		c.Tiles[i].migrateSound()
 		c.Tiles[i].migrateKeyframes()
+	}
+	if !c.MuxTileLatency {
+		if c.muxed() && c.DefaultLatency >= 20 {
+			muxLatencies(c.DefaultLatency, c.Receivers[:], c.Tiles[:])
+		}
+		c.MuxTileLatency = true
 	}
 	return c, nil
 }

@@ -38,7 +38,7 @@ func newSrtLink(who string, ls linkSetup, host string, port int, streamID, pass 
 	l := &srtLink{who: who, listen: ls.Mode == "listener", host: ls.linkHost(host), port: port, streamID: streamID, pass: pass,
 		keyLen: ls.KeyLen, latency: latency, conns: make(chan *srtConn, 1)}
 	if l.listen && ls.MuxPort > 0 {
-		l.mux, l.port, l.latency = true, ls.MuxPort, ls.MuxLatency
+		l.mux, l.port = true, ls.MuxPort
 	}
 	return l
 }
@@ -102,7 +102,7 @@ func (l *srtLink) ensureListener() error {
 		if l.registered {
 			return nil
 		}
-		if err := muxRegister(l.bindAddr(), l.latency, l); err != nil {
+		if err := muxRegister(l.bindAddr(), l); err != nil {
 			return err
 		}
 		l.registered = true

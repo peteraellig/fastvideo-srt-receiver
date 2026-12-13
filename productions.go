@@ -23,6 +23,8 @@ type Production struct {
 	DefaultPort int            `json:"default_port"`
 	// 0 as well: stored without a default latency.
 	DefaultLatency int `json:"default_latency"`
+	// as in Config: false = saved before 0.2.12
+	MuxTileLatency bool `json:"mux_tile_latency"`
 	// Empty / 0: stored before the SRT setup had them; loading keeps the present ones. The public and local address
 	// belong to the location, not to the production.
 	SrtMode     string `json:"srt_mode"`
@@ -72,7 +74,7 @@ func productionName(name string) (string, error) {
 // settingsOf is the part of the configuration a production holds. Whether something is running is not part of it.
 func settingsOf(c Config) Production {
 	p := Production{DefaultHost: c.DefaultHost, DefaultPort: c.DefaultPort, DefaultLatency: c.DefaultLatency, PreviewFPS: c.PreviewFPS, Tiles: c.Tiles, Receivers: c.Receivers,
-		SrtMode: c.SrtMode, ListenPort: c.ListenPort, ListenPorts: c.ListenPorts, KeyLen: c.KeyLen, DefaultPass: c.DefaultPass}
+		MuxTileLatency: c.MuxTileLatency, SrtMode: c.SrtMode, ListenPort: c.ListenPort, ListenPorts: c.ListenPorts, KeyLen: c.KeyLen, DefaultPass: c.DefaultPass}
 	for i := range p.Tiles {
 		p.Tiles[i].On, p.Tiles[i].linkSetup = false, linkSetup{}
 	}
@@ -148,6 +150,12 @@ func readProduction(path string) (Production, error) {
 	}
 	if _, ok := previewGaps[p.PreviewFPS]; !ok {
 		p.PreviewFPS = d.PreviewFPS
+	}
+	if !p.MuxTileLatency {
+		if p.SrtMode == "listener" && p.ListenPorts == "mux" && p.DefaultLatency >= 20 {
+			muxLatencies(p.DefaultLatency, p.Receivers[:], p.Tiles[:])
+		}
+		p.MuxTileLatency = true
 	}
 	return p, nil
 }

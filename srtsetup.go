@@ -27,7 +27,7 @@ func (e *Engine) stampLocked() {
 	if ls.Mode == "listener" {
 		ls.Bind = e.cfg.ListenIP
 		if e.cfg.ListenPorts == "mux" {
-			ls.MuxPort, ls.MuxLatency = e.cfg.ListenPort, e.cfg.DefaultLatency
+			ls.MuxPort = e.cfg.ListenPort
 		}
 	}
 	// a caller tile may have its own key length; 0 = the one from SRT setup

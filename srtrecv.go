@@ -23,6 +23,7 @@ type RecvStats struct {
 	Reconnect int     `json:"reconnects"`
 	Bytes     uint64  `json:"bytes"`  // on the wire, including headers and retransmissions
 	BufMs     uint64  `json:"buf_ms"` // data waiting in the receive buffer
+	Latency   int     `json:"latency_ms"` // latency in use: the higher one of both sides
 }
 
 // Receiver is the SRT connection of one receiving tile: it calls the listener (for example SRT Bridge with a stream
@@ -214,7 +215,7 @@ func (r *Receiver) pump(conn *srtConn) error {
 				}
 				lastAt, lastBytes = time.Now(), st.bytesRecv
 				cur.Bytes, cur.BufMs = st.bytesRecv, uint64(st.rcvBufMs)
-				cur.RTTMs = st.rttMs
+				cur.RTTMs, cur.Latency = st.rttMs, st.rcvTsbPdMs
 				cur.Received = st.pktRecv
 				cur.Retrans = st.pktRcvRetrans
 				cur.Lost = st.pktRcvLoss

@@ -252,6 +252,11 @@ function drawSendLevels(i) {
   setBars($('.levels', tiles[i]), lv, Math.max(8, lv.length), sent);
 }
 
+// The latency in use is the higher one of both sides: while connected the tile shows that one.
+function latencyText(set, s) {
+  const used = s && s.state === 'connected' ? s.latency_ms : 0;
+  return used && used !== set ? `${num(used)} ms (set ${num(set)})` : `${num(set)} ms`;
+}
 function renderTile(i) {
   const t = state.tiles[i], c = t.config, box = tiles[i];
   const inp = t.input, m = t.media, s = t.srt, live = s && s.state === 'connected';
@@ -267,7 +272,7 @@ function renderTile(i) {
   const retransPct = s && s.sent ? 100 * s.retrans / s.sent : 0;
   setKpis($('.kpis', box), [
     ['Mbit/s', live ? num(s.mbps, 2) : '–'],
-    ['RTT ms', live ? num(s.rtt_ms, s.rtt_ms < 10 ? 1 : 0) : '–', live && s.rtt_ms * 4 > c.latency ? 'warn' : ''],
+    ['RTT ms', live ? num(s.rtt_ms, s.rtt_ms < 10 ? 1 : 0) : '–', live && s.rtt_ms * 4 > (s.latency_ms || c.latency) ? 'warn' : ''],
     [budget ? `ms of ${num(budget)}` : 'ms/picture', m && m.encode_ms ? num(m.encode_ms, 1) : '–', level(share, 60, 85)],
     // Encoder: pictures this PC did not manage in time. Net: data given up by SRT or by the full send queue.
     [m && !m.settled && m.start_drops ? 'Start drops' : 'Encoder drops', m ? num(m.dropped) : '–', m && m.dropped ? 'warn' : ''],
@@ -291,7 +296,7 @@ function renderTile(i) {
     ['Pipeline', m && m.path ? `${m.path.toUpperCase()} · prep ${num(m.prepare_ms, 1)} ms` : '–'],
     ['NVENC preset', !t.encoder || t.encoder.endsWith('_nvenc') ? c.preset || 'p4' : '–'],
     ['Stream ID', c.streamid || (isMux() ? '▲ missing' : isListener() ? 'any' : '–')],
-    ['Latency', `${num(c.latency)} ms` + (state.has_passphrase[i] ? ' · 🔒' : '')],
+    ['Latency', latencyText(c.latency, s) + (state.has_passphrase[i] ? ' · 🔒' : '')],
     ['Peer', live && s.peer ? s.peer : '–'],
     ['SRT mode', isMux() ? `listener :${portOf(c)} (mux)` : isListener() ? `listener :${c.port}` : 'caller'],
     ['Connected', live ? duration(s.since) : '–'],
@@ -404,7 +409,7 @@ function renderReceiver(i) {
   box.classList.toggle('live', v.on && !!live);
   setKpis($('.kpis', box), [
     ['Mbit/s', live ? num(s.mbps, 2) : '–'],
-    ['RTT ms', live ? num(s.rtt_ms, s.rtt_ms < 10 ? 1 : 0) : '–', live && s.rtt_ms * 4 > r.latency ? 'warn' : ''],
+    ['RTT ms', live ? num(s.rtt_ms, s.rtt_ms < 10 ? 1 : 0) : '–', live && s.rtt_ms * 4 > (s.latency_ms || r.latency) ? 'warn' : ''],
     ['Decoded fps', m && m.signal ? num(m.fps, 1) : '–'],
     ['Decode errors', m ? num(m.errors) : '–', m && m.errors ? 'warn' : ''],
     ['SRT drops', s ? num(s.drops) : '–', s && s.drops ? 'high' : ''],
@@ -418,7 +423,7 @@ function renderReceiver(i) {
     ['Audio', (m && m.audio ? m.audio : '–') + (r.sound && r.sound !== 'all' ? ` → ${recvSoundLabel(r.sound).replace(/ · .*/, '')}` : '')],
     ['Frames', m ? num(m.frames) : '–'],
     ['Stream ID', r.streamid || (isMux() ? '▲ missing' : isListener() ? 'any' : '–')],
-    ['Latency', `${num(r.latency)} ms` + (v.has_passphrase ? ' · 🔒' : '')],
+    ['Latency', latencyText(r.latency, s) + (v.has_passphrase ? ' · 🔒' : '')],
     ['Peer', live && s.peer ? s.peer : '–', true],
     ['Connected', live ? duration(s.since) : '–'],
     ['Reconnects', s ? num(s.reconnects) : '–'],
@@ -564,19 +569,20 @@ function openDialog(recv, i) {
   // One mode for all tiles (SRT setup): a caller needs the address it calls, a listener only its port.
   const listen = isListener(), mux = isMux(), srt = state.srt, port = portOf(c);
   $('#hostRow').hidden = listen;
-  // mux: port and latency are the shared ones from SRT setup; the stream ID chooses this tile
-  $('#portField').hidden = $('#latField').hidden = mux;
+  // mux: the port is the shared one from SRT setup, the latency is the tile's own; the stream ID chooses this tile
+  $('#portField').hidden = mux;
+  $('#latField').hidden = false;
   $('#portLabel').textContent = listen ? 'Listener port (UDP, this PC)' : 'Port';
   $('#keyLenRow').hidden = listen; // a listener takes the key length the caller sends
   $('#keyLenDef').textContent = `As SRT setup (AES-${srt.keylen * 8})`;
   f.keylen.value = String(c.keylen || 0);
   f.streamid.placeholder = mux ? 'needed: the caller uses it to reach this tile' : listen ? 'empty = accept any caller' : '';
   $('#modeHint').textContent = mux
-    ? `Listener, one port for all (SRT setup): the caller sends to ${srt.active_public || 'the public address'}:${port}` + (srt.forward_to ? ` (in this network ${srt.forward_to}:${port})` : '') + ` with this stream ID. Latency ${srt.latency} ms from SRT setup (a caller with a higher one wins).`
+    ? `Listener, one port for all (SRT setup): the caller sends to ${srt.active_public || 'the public address'}:${port}` + (srt.forward_to ? ` (in this network ${srt.forward_to}:${port})` : '') + ` with this stream ID. The latency below is this tile's own (a caller with a higher one wins).`
     : listen ? `Listener (SRT setup): the caller sends to ${srt.active_public || 'the public address'}:${c.port}` + (srt.forward_to ? ` (in this network ${srt.forward_to}:${c.port})` : '') + '. The router forwards this UDP port to this PC.'
     : 'Caller (SRT setup): this tile calls the listener at the address and port above.';
   const def = defaultsFor(recv, i);
-  $('#useDefault').title = mux ? (srt.has_passphrase ? 'Default passphrase (from SRT setup)' : 'No default passphrase (SRT setup)')
+  $('#useDefault').title = mux ? `Latency ${def.latency} ms` + (srt.has_passphrase ? ', default passphrase' : '') + ' (from SRT setup)'
     : listen ? `Port ${def.port}, latency ${def.latency} ms` + (srt.has_passphrase ? ', default passphrase' : '') + ' (from SRT setup)'
     : srt.host ? `Address ${srt.host}, port ${def.port}, latency ${def.latency} ms, key length` + (srt.has_passphrase ? ', default passphrase' : '') + ' (from SRT setup)' : 'No default listener address is set yet (SRT setup)';
   f.host.value = c.host; f.port.value = c.port; f.streamid.value = c.streamid; f.latency.value = c.latency;
@@ -726,8 +732,8 @@ function renderSrtDialog() {
   $('#lisPortLabel').textContent = mux ? 'UDP port (all tiles)' : 'First UDP port (Receive 1)';
   $('#setHelp').textContent = !listen
     ? 'Every tile calls the listener above; its stream ID tells SRT Bridge which signal it is. "Use default" in a tile and "Apply defaults to all tiles" take address, port, latency and passphrase over. The key length must match the listener when it insists on one.'
-    : mux ? `All five tiles wait on UDP ${first}. Every tile needs its own stream ID (tile settings): the caller's stream ID chooses the tile, an unknown one is turned away. One caller per tile. A new mode, port or latency reconnects every tile; the firewall rule and the port forwarding must cover this port.`
-    : `Receive 1 to 4 wait on UDP ${first}–${first + 3}, the send tile on ${first + 4}, one port each. No stream ID needed: whoever calls a port reaches that tile. One caller per tile. A new mode, port or latency reconnects every tile; the firewall rule and the port forwarding must cover all these ports.`;
+    : mux ? `All five tiles wait on UDP ${first}. Every tile needs its own stream ID (tile settings): the caller's stream ID chooses the tile, an unknown one is turned away. One caller per tile. A new mode or port reconnects every tile; the firewall rule and the port forwarding must cover this port.`
+    : `Receive 1 to 4 wait on UDP ${first}–${first + 3}, the send tile on ${first + 4}, one port each. No stream ID needed: whoever calls a port reaches that tile. One caller per tile. A new mode or port reconnects every tile; the firewall rule and the port forwarding must cover all these ports.`;
 
   // what each caller enters, from the saved setup
   const saved = s.mode === 'listener', host = s.active_public || 'public address';
@@ -806,7 +812,7 @@ $('#setForm').onsubmit = async ev => {
     passphrase: pass.value, keep_passphrase: pass.value === '',
   };
   const n = runningCount();
-  const restart = mode !== s.mode || body.latency !== s.latency || (listen && (body.listen_ports !== s.listen_ports || body.listen_port !== s.listen_port || body.listen_ip !== s.listen_ip))
+  const restart = mode !== s.mode || (listen && (body.listen_ports !== s.listen_ports || body.listen_port !== s.listen_port || body.listen_ip !== s.listen_ip))
     || (!listen && (body.host !== s.host || body.port !== s.port));
   if (n && restart && !confirm(`${n} running tile(s) reconnect. Save now?`)) return;
   const oldPorts = portsText(tileRows().map(r => r.port));
