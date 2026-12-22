@@ -59,7 +59,7 @@ func TestMuxLatencyMigration(t *testing.T) {
 		if err := os.WriteFile(path, []byte(c.file), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		got, err := loadConfig(path)
+		got, _, err := loadConfig(path)
 		if err != nil || got.Receivers[0].LatencyMs != c.want || !got.MuxTileLatency {
 			t.Errorf("%s: latency %d (%v), want %d", c.file, got.Receivers[0].LatencyMs, err, c.want)
 		}

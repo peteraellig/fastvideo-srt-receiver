@@ -37,11 +37,12 @@ type Receiver struct {
 	stats  atomic.Pointer[RecvStats]
 	connMu sync.Mutex
 	conn   *srtConn
+	after  <-chan struct{} // closed when what was stopping has ended (stopList)
 	starts func() uint64 // media process starts + its key picture wishes (keyreq.go, media.go keyEvents)
 }
 
-func newReceiver(index int, cfg ReceiverConfig, feed func([]byte) error, starts func() uint64) *Receiver {
-	r := &Receiver{starts: starts, index: index, cfg: cfg, feed: feed, quit: make(chan struct{}), done: make(chan struct{})}
+func newReceiver(index int, cfg ReceiverConfig, feed func([]byte) error, starts func() uint64, after <-chan struct{}) *Receiver {
+	r := &Receiver{after: after, starts: starts, index: index, cfg: cfg, feed: feed, quit: make(chan struct{}), done: make(chan struct{})}
 	r.stats.Store(&RecvStats{State: waitState(cfg.Mode)})
 	go r.loop()
 	return r
@@ -68,6 +69,11 @@ func (r *Receiver) setState(state, errText string, since int64, reconnects int) 
 
 func (r *Receiver) loop() {
 	defer close(r.done)
+	if !waitFor(r.after, r.quit) {
+		return
+	}
+	who := fmt.Sprintf("receiver %d", r.index+1)
+	var fails failLog
 	link := newSrtLink(fmt.Sprintf("receiver %d", r.index+1), r.cfg.linkSetup, r.cfg.Host, r.cfg.Port, r.cfg.StreamID, r.cfg.Passphrase, r.cfg.LatencyMs)
 	defer link.close()
 	waiting := waitState(r.cfg.Mode)
@@ -86,6 +92,7 @@ func (r *Receiver) loop() {
 			return
 		}
 		if err != nil {
+			fails.failed(who, err)
 			r.setState(waiting, err.Error(), 0, reconnects)
 			select {
 			case <-r.quit:
@@ -109,6 +116,7 @@ func (r *Receiver) loop() {
 		}
 		log.Printf("receiver %d: connected with %s over libsrt (stream id %q)", r.index+1, peer, r.cfg.StreamID)
 		attempt = 0
+		fails.connected()
 		r.setState("connected", "", time.Now().Unix(), reconnects)
 		st := *r.stats.Load()
 		st.Peer = peer
