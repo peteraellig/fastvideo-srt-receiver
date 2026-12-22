@@ -1,5 +1,12 @@
 # fastvideo SRT Receiver changelog
 
+## 0.2.13 · 22 December 2026
+
+- The app now detects when video processing stalls and restarts it automatically, usually within 6 to 10 seconds. Previously, the stream could freeze while the tile still looked normal.
+- After a graphics driver reset, the app resumes using the GPU. Previously, outgoing streams switched to CPU encoding until you restarted the app, and incoming video could stay black.
+- The app now keeps a backup of your settings before each change. If a power outage or another issue corrupts the settings file, the app loads the backup at startup and lets you know.
+- If the app crashes, it records the cause in the log the next time you start it.
+
 ## 0.2.12 · 13 December 2026
 
 - In single-port listener mode (Mux), each tile now uses its own SRT latency. Previously, the value in **SRT setup** applied to every tile. On the first launch after the update, existing Mux tiles inherit that value to preserve your current settings.
