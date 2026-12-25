@@ -1,5 +1,11 @@
 # fastvideo SRT Receiver changelog
 
+## 1.0.11 · 25 December 2026
+
+- Open Control room to configure tally and map up to four remote cameras for vMix or a hardware controller.
+- Use USB audio devices for two-way talkback. Stream Deck and Companion can also control the Receiver.
+- NDI and OMT return inputs now reconnect automatically if a source disappears without disconnecting.
+
 ## 0.2.14 · 22 December 2026
 
 - Start and Stop respond immediately, even while a tile is connecting.

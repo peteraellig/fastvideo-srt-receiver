@@ -33,7 +33,7 @@ if (Test-Path $payload) { Remove-Item $payload -Recurse -Force }
 $licenses = Join-Path $payload 'licenses'
 New-Item -ItemType Directory -Force $licenses | Out-Null
 foreach ($f in 'fastvideo-receiver.exe', 'streamer-media.exe', 'avcodec-62.dll', 'avformat-62.dll', 'avutil-60.dll',
-        'swresample-6.dll', 'swscale-9.dll', 'libomt.dll', 'libvmx.dll', 'srt.dll') {
+        'swresample-6.dll', 'swscale-9.dll', 'libomt.dll', 'libvmx.dll', 'srt.dll', 'libopus-0.dll') {
     Copy-Item (Join-Path $root "bin\$f") $payload
 }
 # Visual C++ runtime next to the program (app-local), so the target PC needs no extra installer.
@@ -46,6 +46,7 @@ Copy-Item (Join-Path $root 'third_party\omt\LICENSE.txt') (Join-Path $licenses '
 # libsrt (MPL-2.0) with mbedTLS (Apache-2.0) linked in: srt.dll from third_party\build-srt.cmd
 Copy-Item (Join-Path $root 'third_party\srt\LICENSE-srt-MPL-2.0.txt') (Join-Path $licenses 'libsrt-MPL-2.0.txt')
 Copy-Item (Join-Path $root 'third_party\srt\LICENSE-mbedtls-Apache-2.0.txt') (Join-Path $licenses 'mbedtls-Apache-2.0.txt')
+Copy-Item (Join-Path $root 'third_party\opus\LICENSE.txt') (Join-Path $licenses 'opus-BSD.txt')
 $go = 'C:\Fastvideo_dev\work\go-runtime\go\bin\go.exe'
 if (-not (Test-Path $go)) { $go = 'go' }
 Push-Location $root

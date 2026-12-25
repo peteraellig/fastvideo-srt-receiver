@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>fastvideo API tester</title>
+<style>
+:root { --bg: #0b1220; --card: #1d2e50; --line: #3d5a96; --edge: #8cbcff; --text: #e6edf7; --dim: #9fb0cf; --action: #2158c7; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 12px; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, "Segoe UI", sans-serif; }
+h1 { font-size: 17px; margin: 0; } h2 { font-size: 15px; margin: 0 0 8px; }
+header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.dim { color: var(--dim); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; }
+.two .card { min-width: 0; }
+button { font: inherit; color: var(--text); background: #16284a; border: 1px solid var(--edge); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+button:hover { background: var(--action); } button:disabled { opacity: .5; cursor: default; }
+input { font: inherit; color: var(--text); background: #0b1220; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+label { display: block; color: var(--dim); }
+.conn { display: grid; grid-template-columns: 200px 90px 180px auto 1fr; gap: 12px; align-items: end; }
+.conn label input:not([type=checkbox]) { display: block; width: 100%; }
+.check { padding-bottom: 7px; }
+.state { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 10px; }
+.state div { border: 2px solid var(--line); border-radius: 8px; padding: 4px 8px; text-align: center; min-width: 0; }
+.state b { display: block; font-size: 17px; white-space: nowrap; }
+.state .good { border-color: #b8ffe0; background: #14503a; }
+.state .off { border: 2px dashed #fff; background: #a3141f; }
+#reach { padding-bottom: 7px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cmds button { text-align: left; min-width: 0; }
+.cmds b { display: block; } .cmds code { display: block; font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#talk { width: 100%; margin-bottom: 8px; padding: 16px; font-size: 18px; font-weight: 700; border: 3px solid var(--edge); touch-action: none; user-select: none; }
+#talk.on { background: #ffe29a; color: #2a1d00; border: 3px dashed #2a1d00; }
+#talk small { display: block; font-size: 12px; font-weight: 400; }
+.tally { display: grid; grid-template-columns: 80px repeat(4, 1fr); gap: 6px; align-items: center; }
+.last { display: grid; grid-template-columns: 170px minmax(0, 1fr) 70px; gap: 5px 10px; align-items: center; }
+.last code, #log code { overflow-wrap: anywhere; user-select: all; } .last code { font-size: 14px; }
+.own { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; margin-top: 10px; }
+#logBox { height: 230px; overflow-y: auto; border-top: 1px solid var(--line); }
+#log { width: 100%; border-collapse: collapse; font-size: 12px; }
+#log td { padding: 3px 8px 3px 0; border-bottom: 1px solid #2b4170; vertical-align: top; } #log td:nth-child(-n+3) { white-space: nowrap; }
+.no { color: #ffb0b0; font-weight: 700; }
+.note { min-height: 18px; }
+</style>
+</head>
+<body>
+<header><h1>fastvideo API tester</h1><span class="dim">{VERSION} · sends the same commands as a Stream Deck or Companion to FastVideo Receiver</span></header>
+
+<section class="card">
+  <div class="conn">
+    <label>Address of the receiver PC<input id="host" value="127.0.0.1" spellcheck="false"></label>
+    <label>Port<input id="port" type="number" min="1" max="65535" value="8894"></label>
+    <label>Password (if one is set)<input id="key" spellcheck="false" autocomplete="off"></label>
+    <label class="check"><input id="header" type="checkbox"> send it in the header</label>
+    <div id="reach" role="status">…</div>
+  </div>
+  <div class="state">
+    <div id="sMic"><span>Microphone</span><b>–</b></div>
+    <div id="sListen"><span>Listening</span><b>–</b></div>
+    <div id="sDb"><span>Volume</span><b>–</b></div>
+    <div id="sSending"><span>Studio hears you</span><b>–</b></div>
+    <div id="sStudio"><span>Studio is speaking</span><b>–</b></div>
+  </div>
+</section>
+
+<div class="two">
+  <section class="card">
+    <h2>Talkback</h2>
+    <button id="talk" type="button">HOLD TO TALK<small>mouse or space bar</small></button>
+    <div class="cmds" id="talkCmds"></div>
+  </section>
+  <section class="card">
+    <h2>Tally <span class="dim">· only with the source HTTP commands in the receiver</span></h2>
+    <div class="tally" id="tally"></div>
+  </section>
+</div>
+
+<section class="card">
+  <h2>The last command <span class="dim" id="copied"></span></h2>
+  <div class="last">
+    <span>Web address (GET)</span><code id="cUrl">press a button</code><button type="button" data-copy="cUrl">Copy</button>
+    <span>Companion, URL field</span><code id="cPath">–</code><button type="button" data-copy="cPath">Copy</button>
+    <span>Command line</span><code id="cCurl">–</code><button type="button" data-copy="cCurl">Copy</button>
+  </div>
+  <div class="own">
+    <input id="own" value="/api/talk?mic=on&amp;max=5" spellcheck="false" aria-label="Your own command">
+    <button type="button" id="ownSend">Send your own</button>
+    <button type="button" id="checkAll" title="Opens the microphone for a moment and puts everything back as it was">Check all talkback commands</button>
+    <button type="button" id="clear">Clear list</button>
+  </div>
+  <div class="note" id="checkNote"></div>
+  <div id="logBox"><table id="log"></table></div>
+</section>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s), token = new URLSearchParams(location.search).get('t');
+const HOLD_MAX = 60;
+let commands = 0; // sent so far, so that a late state never overwrites a newer one
+let queue = Promise.resolve(), pending = 0;
+
+const target = () => ({ host: $('#host').value.trim(), port: Number($('#port').value), key: $('#key').value.trim(), header: $('#header').checked });
+async function ask(path) {
+  const r = await fetch('/send', { method: 'POST', headers: { 'X-Token': token }, body: JSON.stringify({ ...target(), path }) });
+  if (!r.ok) throw new Error(r.statusText);
+  return r.json();
+}
+
+// ---- the command in the forms in which it is needed elsewhere ----
+function forms(path) {
+  const t = target(), host = t.host.includes(':') && !t.host.startsWith('[') ? `[${t.host}]` : t.host;
+  const full = path + (t.key && !t.header ? (path.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(t.key) : '');
+  const url = `http://${host}:${t.port}${full}`, head = t.key && t.header ? `Authorization: Bearer ${t.key}` : '';
+  return { url: url + (head ? `   with the header  ${head}` : ''), path: full + (head ? `   with the header  {"Authorization": "Bearer ${t.key}"}` : ''),
+    curl: `curl.exe ${head ? `-H "${head}" ` : ''}"${url}"` };
+}
+function showForms(path) {
+  const f = forms(path);
+  $('#cUrl').textContent = f.url; $('#cPath').textContent = f.path; $('#cCurl').textContent = f.curl;
+  return f;
+}
+
+// send: one after the other, in the order of the buttons; letting go never overtakes pressing.
+function send(path) {
+  commands++; pending++;
+  const f = showForms(path);
+  const job = queue.then(async () => {
+    let a;
+    try { a = await ask(path); } catch { a = { status: 0, text: 'the tester itself does not answer', ms: 0 }; }
+    log(f.url, a);
+    if (path.startsWith('/api/talk')) showState(a);
+    pending--;
+    return a;
+  });
+  queue = job;
+  return job;
+}
+function log(url, a) {
+  const tr = document.createElement('tr');
+  const cell = (text, cls, tag) => { const td = document.createElement('td'), n = tag ? document.createElement(tag) : td; n.textContent = text; if (cls) td.className = cls; if (tag) td.append(n); tr.append(td); };
+  cell(new Date().toLocaleTimeString('de-CH'));
+  cell(a.status === 200 ? '✓ 200' : '✕ ' + (a.status || 'no answer'), a.status === 200 ? '' : 'no');
+  cell(a.ms.toFixed(0) + ' ms');
+  cell(url, '', 'code');
+  cell(a.text, a.status === 200 ? 'dim' : 'no');
+  $('#log').prepend(tr);
+  while ($('#log').rows.length > 200) $('#log').deleteRow(-1);
+}
+
+// ---- state ----
+function showState(a) {
+  let s = null;
+  if (a.status === 200) try { s = JSON.parse(a.text); } catch { /* not a receiver */ }
+  const put = (id, text, cls) => { $(id + ' b').textContent = text; $(id).className = cls || ''; };
+  const word = (v, off) => v === 'on' ? ['ON', 'good'] : v === 'off' ? [off, 'off'] : v === 'none' ? ['no device'] : ['–'];
+  put('#sMic', ...word(s && s.mic, 'MUTED'));
+  put('#sListen', ...word(s && s.listen, 'OFF'));
+  put('#sDb', s ? (s.listen_db > 0 ? '+' : '') + s.listen_db + ' dB' : '–');
+  put('#sSending', s ? s.sending ? 'yes' : 'no' : '–', s && s.sending ? 'good' : '');
+  put('#sStudio', s ? s.studio_speaking ? 'yes' : 'no' : '–', s && s.studio_speaking ? 'good' : '');
+  // 409 and 400 are answers of a receiver too.
+  const ok = !!s || a.status === 409 || a.status === 400;
+  $('#reach').textContent = ok ? '✓ the receiver answers' : '✕ ' + (a.status ? `${a.status}: ${a.text}` : a.text);
+  $('#reach').title = a.text;
+  $('#reach').className = ok ? '' : 'no';
+  return s;
+}
+(async () => {
+  for (;;) {
+    const before = commands;
+    if (!pending) try { const a = await ask('/api/talk'); if (before === commands) showState(a); } catch { /* next round */ }
+    await new Promise(r => setTimeout(r, 500));
+  }
+})();
+
+// ---- buttons ----
+function commandButton(label, path) {
+  const b = document.createElement('button'), t = document.createElement('b'), c = document.createElement('code');
+  b.type = 'button';
+  t.textContent = label; c.textContent = path.replace('/api/', ''); b.title = path;
+  b.append(t, c);
+  b.addEventListener('click', () => send(path));
+  return b;
+}
+for (const [label, query] of [['Microphone on', 'mic=on'], ['Microphone off', 'mic=off'], ['Microphone on/off', 'mic=toggle'],
+  ['Listening on', 'listen=on'], ['Listening off', 'listen=off'], ['Listening on/off', 'listen=toggle'],
+  ['Volume up', 'listen=up'], ['Volume down', 'listen=down'], ['On for 5 s at most', 'mic=on&max=5']]) {
+  $('#talkCmds').append(commandButton(label, '/api/talk?' + query));
+}
+{
+  const t = $('#tally'), all = [1, 2, 3, 4];
+  const row = (title, label, path) => {
+    const h = document.createElement('span');
+    h.textContent = title;
+    t.append(h, ...all.map(n => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label(n); b.title = path(n);
+      b.addEventListener('click', () => send(path(n)));
+      return b;
+    }));
+  };
+  row('Cut to', n => 'Cam ' + n, n => `/api/tally?pgm=${n}&off=${all.filter(x => x !== n)}`);
+  row('Program', n => n + ' PGM', n => `/api/tally?cam=${n}&state=program`);
+  row('Preview', n => n + ' PRV', n => `/api/tally?cam=${n}&state=preview`);
+  row('Off', n => n + ' off', n => `/api/tally?cam=${n}&state=off`);
+  const cmds = document.createElement('div');
+  cmds.className = 'cmds'; cmds.style.gridColumn = '1 / -1';
+  cmds.append(commandButton('1 on air, 2 preview', '/api/tally?pgm=1&prv=2'), commandButton('Everything off', '/api/tally?off=all'), commandButton('Clear', '/api/tally?clear'));
+  t.append(cmds);
+}
+
+// ---- hold to talk ----
+let held = false;
+function hold(on) {
+  if (on === held) return;
+  held = on;
+  $('#talk').className = on ? 'on' : '';
+  $('#talk').firstChild.textContent = on ? 'TALKING – let go to stop' : 'HOLD TO TALK';
+  send(on ? `/api/talk?mic=on&max=${HOLD_MAX}` : '/api/talk?mic=off');
+}
+$('#talk').addEventListener('pointerdown', ev => { if (ev.button) return; $('#talk').setPointerCapture(ev.pointerId); hold(true); });
+for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) $('#talk').addEventListener(e, () => hold(false));
+addEventListener('blur', () => hold(false)); // another window: nobody would notice the key being let go
+const typing = ev => ev.target.matches('input:not([type=checkbox])');
+addEventListener('keydown', ev => { if (ev.code !== 'Space' || typing(ev)) return; ev.preventDefault(); if (!ev.repeat) hold(true); });
+addEventListener('keyup', ev => { if (ev.code !== 'Space' || typing(ev)) return; ev.preventDefault(); hold(false); });
+
+// ---- own command, copy, list ----
+$('#ownSend').addEventListener('click', () => send($('#own').value.trim()));
+$('#own').addEventListener('keydown', ev => { if (ev.key === 'Enter') $('#ownSend').click(); });
+$('#clear').addEventListener('click', () => $('#log').replaceChildren());
+let copiedTimer = 0;
+for (const b of document.querySelectorAll('[data-copy]')) b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#' + b.dataset.copy).textContent); $('#copied').textContent = '· copied'; }
+  catch { $('#copied').textContent = '· could not be copied: mark it and press Ctrl+C'; }
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => { $('#copied').textContent = ''; }, 2000);
+});
+
+// ---- check all: every talkback command, then everything as it was ----
+$('#checkAll').addEventListener('click', async () => {
+  const b = $('#checkAll'), note = $('#checkNote'), wrong = [];
+  b.disabled = true;
+  note.className = 'note';
+  note.textContent = 'checking …';
+  try {
+    const first = await send('/api/talk');
+    if (first.status !== 200) { wrong.push('the receiver does not answer as expected'); return; }
+    const was = JSON.parse(first.text);
+    if (was.mic === 'none') { wrong.push('choose a microphone in the receiver first'); return; }
+    let n = 0;
+    const expect = async (query, want, status = 200) => {
+      n++;
+      const a = await send('/api/talk?' + query);
+      let s = {};
+      try { s = JSON.parse(a.text); } catch { /* an error text */ }
+      if (a.status !== status || Object.entries(want).some(([k, v]) => s[k] !== v)) wrong.push(query);
+    };
+    const back = [`mic=${was.mic}`];
+    await expect('mic=off', { mic: 'off' });
+    await expect('mic=on&max=60', { mic: 'on' });
+    await expect('mic=toggle', { mic: 'off' });
+    await expect('mic=toggle', { mic: 'on' });
+    await expect('mic=off', { mic: 'off' });
+    if (was.listen !== 'none') {
+      await expect('listen=off', { listen: 'off' });
+      await expect('listen=on', { listen: 'on' });
+      await expect('listen=toggle', { listen: 'off' });
+      await expect('listen=toggle', { listen: 'on' });
+      const up = was.listen_db <= 18, d = up ? 2 : -2; // stay inside -40 … 20, so that it comes back exactly
+      await expect('listen=' + (up ? 'up' : 'down'), { listen_db: was.listen_db + d });
+      await expect('listen=' + (up ? 'down' : 'up'), { listen_db: was.listen_db });
+      back.push(`listen=${was.listen}`);
+    }
+    await expect('mic=nonsense', {}, 400);
+    for (const q of back) await expect(q, {});
+    note.textContent = wrong.length ? '' : `✓ all ${n} commands work, everything is as it was before`;
+  } finally {
+    if (wrong.length) { note.className = 'note no'; note.textContent = '✕ not as expected: ' + wrong.join(' · '); }
+    b.disabled = false;
+  }
+});
+
+// ---- address and port stay for the next start, the password does not ----
+// The page has another port each time, so the browser's own store would forget them: they are kept in a cookie,
+// which counts for the address without the port.
+for (const id of ['host', 'port']) {
+  const m = document.cookie.match(new RegExp(`(?:^|; )apitest_${id}=([^;]*)`));
+  if (m) $('#' + id).value = decodeURIComponent(m[1]);
+  $('#' + id).addEventListener('change', () => { document.cookie = `apitest_${id}=${encodeURIComponent($('#' + id).value.trim())}; max-age=31536000; SameSite=Strict`; });
+}
+</script>
+</body>
+</html>

@@ -7,8 +7,6 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
-	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -66,8 +64,11 @@ func answer(w http.ResponseWriter, err error) {
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
-func newWebServer(e *Engine) http.Handler {
+func newWebServer(e *Engine, c *ControlRoom, t *talkRoom, cams *cameraRoom) http.Handler {
 	mux := http.NewServeMux()
+	c.handlers(mux)
+	t.handlers(mux)
+	cams.handlers(mux)
 	static, _ := fs.Sub(webFiles, "web")
 	mux.Handle("GET /", http.FileServerFS(static))
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
@@ -218,19 +219,7 @@ func newWebServer(e *Engine) http.Handler {
 	mux.HandleFunc("DELETE /api/productions/{name}", sameOrigin(func(w http.ResponseWriter, r *http.Request) {
 		answer(w, e.deleteProduction(r.PathValue("name")))
 	}))
-	mux.HandleFunc("POST /api/open-productions", sameOrigin(func(w http.ResponseWriter, r *http.Request) {
-		dir := e.productionDir()
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			answer(w, err)
-			return
-		}
-		cmd := exec.Command("explorer.exe", dir)
-		err := cmd.Start()
-		if err == nil {
-			go cmd.Wait()
-		}
-		answer(w, err)
-	}))
+	productionDialogs(mux, e, askPath, askReplace)
 	mux.HandleFunc("POST /api/sdi/refresh", sameOrigin(func(w http.ResponseWriter, r *http.Request) {
 		e.refreshSDI()
 		answer(w, nil)

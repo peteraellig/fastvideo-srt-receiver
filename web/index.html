@@ -6,11 +6,12 @@
 <title>fastvideo SRT receiver</title>
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="talk.css">
 </head>
 <body>
 <header class="top">
   <div class="topLeft">
-    <div class="probe" id="probeLine">Checking encoders…</div>
+    <div class="probe" id="probeLine"></div>
   </div>
   <div class="titleBox"><img class="titleLogo" src="title.png" alt="fastvideo SRT receiver"></div>
   <div class="topRight"><div class="credit" id="credit">Peter Aellig</div><div id="clock">–</div></div>
@@ -43,38 +44,48 @@
   </section>
 
   <section class="tile general" id="general">
-    <div class="tileHead"><div class="title"><h2>General setup</h2><span class="sub" id="prodSub"></span></div><button class="primary" id="helpOpen">Help</button></div>
-    <div class="prodRow">
-      <label>Stored productions<select id="prodList" size="6"></select></label>
-      <div class="prodButtons">
-        <button class="primary" id="prodLoad">Load</button>
-        <button class="ghost" id="prodDelete">Delete</button>
-        <button class="ghost" id="prodFolder" title="Open the folder with the production files, for example to copy them to another PC">Open folder</button>
+    <div class="tileHead"><div class="title"><h2>General setup</h2></div><button class="primary" id="helpOpen">Help</button></div>
+    <div class="gCols">
+      <div class="gCol">
+        <div class="gBox gProd">
+          <div class="gHead"><h3>Productions</h3><span class="gNote" id="prodMsg"></span></div>
+          <div class="prodRow">
+            <select id="prodList" size="7" aria-label="Productions" title="● = loaded"></select>
+            <div class="prodButtons">
+              <button class="primary" id="prodLoad" title="Load the marked production. All streams stop.">Load</button>
+              <button id="prodSave" title="Store the current setup in the loaded production (●)">Save</button>
+              <button type="button" id="prodNew" title="New production in this list, with the current setup">New</button>
+              <button id="prodDelete" title="Delete the marked production">Delete</button>
+            </div>
+          </div>
+          <div class="gLine"><button id="prodImport" title="Copy a production file from anywhere into the list">Import …</button><button id="prodSaveAs" title="Write the current setup to a file somewhere else, for example on a USB stick">Save as …</button></div>
+        </div>
+        <div class="gBox">
+          <div class="gHead"><h3>Encoder check</h3><span class="gNote"></span><button type="button" id="encShow" title="Every encoder of this PC with its measured values">Show table</button></div>
+          <div class="tbLine two" id="encLine"><i></i><span>Checking encoders…</span></div>
+        </div>
+      </div>
+      <div class="gCol">
+        <div class="gBox">
+          <div class="gHead"><h3>SRT</h3><span class="gNote calm" id="srtSub"></span><button type="button" class="icon" id="srtOpen" title="SRT setup: caller or listener, ports, defaults for all tiles, firewall, public address">⚙</button></div>
+          <div class="lamp" id="fwLamp3"><i></i><span id="fwText3">–</span></div>
+          <div class="facts srtFacts" id="srtFacts"></div>
+        </div>
+        <div class="gBox">
+          <div class="gHead"><h3>Control room</h3><span class="gNote"></span><button type="button" class="primary" id="crOpen" title="Tally, talkback, camera control, connection to the studio and remote control, in a window of its own">Open</button></div>
+          <div class="tbLine" id="crBoxTally"><i></i><span>–</span></div>
+          <div class="tbLine" id="crBoxLink"><i></i><span>–</span></div>
+          <div class="tbLine" id="crBoxCam"><i></i><span>–</span></div>
+          <div class="gState"><div class="tbLine" id="crBoxTalk"><i></i><span>–</span></div><b class="gMuted" id="crBoxMuted"></b><b class="gMuted" id="crBoxQuiet"></b></div>
+        </div>
+        <div class="gBox">
+          <div class="gHead"><h3>Preview frames</h3><select id="previewRate" aria-label="Preview frames per second" title="Changes at once, the streams keep running"><option value="0">off</option><option value="1">1</option><option value="5">5</option><option value="12.5">12.5</option><option value="25">25</option></select><span class="dim">per second</span><span class="gNote" id="previewNote"></span></div>
+        </div>
       </div>
     </div>
-    <div class="prodRow">
-      <label>Save the current setup as<input id="prodName" maxlength="60" placeholder="name of the production" autocomplete="off"></label>
-      <div class="prodButtons"><button class="primary" id="prodSave">Save</button></div>
-    </div>
-    <div class="prodMsg" id="prodMsg"></div>
-    <p class="hint">A production holds all tiles, the SRT setup and the preview rate (not the public address). Loading stops all streams. Every change is also kept for the next program start.</p>
-    <label class="previewLine">Preview pictures per second<select id="previewRate" title="Changes at once, the streams keep running"><option value="0">off</option><option value="1">1</option><option value="5">5</option><option value="12.5">12.5</option><option value="25">25</option></select></label>
     <p class="credits">SRT: libsrt by Haivision (MPL-2.0) &middot; OMT: Open Media Transport &middot; <a href="https://ndi.video/" target="_blank" rel="noopener">NDI&reg;</a> is a registered trademark of Vizrt NDI AB</p>
   </section>
-
-  <section class="tile srtTile" id="srtTile">
-    <div class="tileHead"><div class="title"><h2>SRT</h2><span class="sub" id="srtSub"></span></div><button class="primary" id="srtOpen" title="Caller or listener, ports, firewall, port forwarding, public address">SRT setup…</button></div>
-    <div class="facts srtFacts" id="srtFacts"></div>
-    <div class="srtLamp"><span class="lamp" id="fwLamp3"><i></i><span id="fwText3">–</span></span></div>
-    <div class="prodMsg" id="srtTileMsg"></div>
-    <div class="tileFoot"><span class="msg"></span><button class="ghost" id="applyDefaults" title="Gives every tile the defaults from SRT setup: address or listener port, latency, passphrase. Names, stream IDs, inputs and outputs stay.">Apply defaults to all tiles</button></div>
-  </section>
   </div>
-
-  <details class="card" id="probeCard">
-    <summary>Encoder check <span class="dim">at program start · 1280x720p50 test picture · frame budget 20 ms · one encoder at a time, without scaling</span></summary>
-    <table class="probe-table" id="probeTable"></table>
-  </details>
 </main>
 
 <dialog id="dlg">
@@ -254,10 +265,94 @@
     <p>Mainly on connections without a public IPv4 address of their own (CGNAT, many mobile and some fibre lines): there port forwarding is impossible and IPv6 is often the only direct way. Otherwise IPv4 with port forwarding is usually simpler. Without IPv6 on both sides: SRT Bridge on a reachable server, with this receiver as caller.</p>
   </div>
 </dialog>
+<dialog id="newDlg" class="float">
+  <form id="newForm" autocomplete="off">
+    <div class="floatHead"><h2>New production</h2><span class="gNote" id="newNote"></span><button type="button" class="icon floatClose" title="Close">✕</button></div>
+    <label>Name<input id="newName" maxlength="60" autocomplete="off"></label>
+    <p class="hint">It starts with the current setup and is in the list at once. Running streams go on.</p>
+    <div class="tyButtons"><button type="submit" class="primary">Create</button></div>
+  </form>
+</dialog>
+<dialog id="encDlg" class="float">
+  <div class="floatHead"><h2>Encoder check</h2><span class="gNote"></span><button type="button" class="icon floatClose" title="Close">✕</button></div>
+  <p class="hint">Done at every program start with a 1280×720p50 test picture, one encoder at a time and without scaling. One picture may take 20 ms.</p>
+  <table class="probe-table" id="probeTable"></table>
+</dialog>
+<dialog id="crDlg" class="float">
+  <div class="floatHead"><h2>Control room</h2><span class="gNote"></span><button type="button" class="icon floatClose" title="Close, tally and talkback go on">✕</button></div>
+  <div class="crBody">
+  <section class="crCams" id="crCams" aria-live="off"></section>
+  <section class="card" id="talkCard" data-role="control"></section>
+  <section class="card crMatrixCard">
+    <div class="cardHead"><h2>Tally matrix <small class="dim">· row = camera, column = input of the mixer</small><span id="crMatrixNote" class="titleNote"></span></h2></div>
+    <div class="crScroll"><table id="crMatrix"></table></div>
+    <p class="dim small" id="crMatrixHelp"></p>
+  </section>
+  <div class="crRow">
+    <section class="card">
+      <div class="cardHead"><h2>Tally source <small class="dim">· where the red light comes from</small><span id="crSourceNote" class="titleNote"></span></h2><button type="button" class="primary" data-control-help="hc-tally">Help</button></div>
+      <div class="lamp" id="crSourceLamp"><i></i><span>–</span></div>
+      <form id="crSourceForm" autocomplete="off">
+        <label>Mixer
+          <select id="crSource">
+            <option value="none">none</option>
+            <option value="vmix">vMix (TCP)</option>
+            <option value="atem">Blackmagic ATEM</option>
+            <option value="tsl">TSL UMD 5.0 (UDP)</option>
+            <option value="http">HTTP commands (Companion, OBS)</option>
+          </select>
+        </label>
+        <label data-source="vmix">Address of the vMix PC<input id="crVmix" spellcheck="false" placeholder="127.0.0.1"></label>
+        <label data-source="atem">Address of the ATEM<input id="crAtem" spellcheck="false" placeholder="192.168.1.240"></label>
+        <label data-source="tsl">UDP port on this PC<input id="crTslPort" type="number" min="1" max="65535"></label>
+        <label data-source="tsl">Display number of input 1<input id="crTslFirst" type="number" min="0" max="65000"></label>
+        <p class="dim small" data-source="http">Same commands as CameraTally. Port and password are in the card Remote control, the commands under Help.</p>
+        <button type="submit" class="primary">Save</button>
+      </form>
+    </section>
+    <section class="card">
+      <div class="cardHead"><h2>Connection to the studio <small class="dim">· over SRT Bridge</small><span id="crLinkNote" class="titleNote"></span></h2></div>
+      <div class="lamp" id="crLinkLamp"><i></i><span>–</span></div>
+      <form id="crLinkForm" autocomplete="off">
+        <label>Link from SRT Bridge (Setup, Data channel)<input id="crLink" type="password" autocomplete="off" placeholder="srtdata://…  paste to change it"></label>
+        <button type="submit" class="primary">Save</button>
+        <button type="button" class="ghost" id="crLinkRemove">Remove</button>
+      </form>
+      <div class="facts crFacts"><span>SRT Bridge</span><span id="crBridge">–</span><span>Studios</span><span id="crStudios">–</span><span>There and back to SRT Bridge</span><span id="crRtt">–</span><span>Reconnected</span><span id="crConnects">–</span></div>
+      <p class="err small" id="crOffline"></p>
+    </section>
+    <section class="card crWide" id="camCard">
+      <div class="cardHead"><h2>Camera control <small class="dim">· PTZ: VISCA and web page of the cameras in the studio</small><span id="camNote" class="titleNote"></span></h2><label class="gActive"><input type="checkbox" id="camActive">active</label><button type="button" class="primary" data-control-help="hc-cam">Help</button></div>
+      <div class="lamp" id="camLamp"><i></i><span>–</span></div>
+      <form id="camForm" autocomplete="off">
+        <div class="camTop"><label>Who controls the cameras?<select id="camAdapter"></select></label><button type="submit" class="primary" id="camSave">Save addresses</button><button type="button" class="ghost" id="camRemove">Remove all</button></div>
+        <table id="camTable"><thead><tr><th></th><th>Address here</th><th>State</th><th>In the studio</th><th>Last command</th><th>Last answer</th><th></th></tr></thead><tbody id="camRows"></tbody></table>
+        <p class="dim small">Enter the address in vMix or in the desk: VISCA over IP, UDP, port 52381. An empty line: camera not used.</p>
+      </form>
+    </section>
+    <section class="card crRemote">
+      <div class="cardHead"><h2>Remote control <small class="dim">· Stream Deck, Companion and others, for talkback and tally</small><span id="crRemoteNote" class="titleNote"></span></h2><button type="button" class="primary" data-control-help="hc-port">Help</button></div>
+      <div class="lamp" id="crRemoteLamp"><i></i><span>–</span></div>
+      <form id="crRemoteForm" autocomplete="off">
+        <label>TCP port on this PC (standard 8894)<input id="crHttpPort" type="number" min="1" max="65535" required></label>
+        <label>Password (empty = talkback only from this PC)<input id="crHttpKey" maxlength="100" spellcheck="false" autocomplete="off"></label>
+        <button type="submit" class="primary">Save</button>
+      </form>
+    </section>
+  </div>
+  </div>
+</dialog>
 <dialog id="helpDlg">
   <div class="helpHead"><h2>Help <span class="dim small">fastvideo SRT receiver</span></h2><button type="button" class="ghost" id="helpClose">Close</button></div>
   <div class="helpBody" id="helpBody">Loading…</div>
 </dialog>
+<dialog id="controlHelpDlg">
+  <div class="helpHead"><h2>Help <span class="dim small">tally, talkback, camera control, remote control</span><span id="controlHelpNote" class="titleNote"></span></h2><button type="button" class="ghost" id="controlHelpClose">Close</button></div>
+  <div class="helpBody" id="controlHelpBody">Loading…</div>
+</dialog>
 <script src="app.js"></script>
+<script src="control.js"></script>
+<script src="talk.js"></script>
+<script src="cameras.js"></script>
 </body>
 </html>

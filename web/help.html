@@ -13,7 +13,7 @@
   <h3>What the program does</h3>
   <p><b>fastvideo SRT receiver</b> is the counterpart of <b>fastvideo SRT streamer</b>: it receives up to <b>four SRT streams</b> and sends <b>one</b> back (for example a return feed to the location).</p>
   <ul>
-    <li><b>The receiver is a caller or a listener</b>, one mode for all five tiles (General setup → <b>SRT setup…</b>). As <b>caller</b> every tile calls a listener (for example SRT Bridge) by address, port and stream ID. As <b>listener</b> the tiles wait for their callers, for example fastvideo SRT streamer calling this PC directly, without SRT Bridge: normally all on <b>one port</b>, told apart by the stream ID as in SRT Bridge (see Listener · port forwarding).</li>
+    <li><b>The receiver is a caller or a listener</b>, one mode for all five tiles (General setup, box SRT <b>⚙</b>). As <b>caller</b> every tile calls a listener (for example SRT Bridge) by address, port and stream ID. As <b>listener</b> the tiles wait for their callers, for example fastvideo SRT streamer calling this PC directly, without SRT Bridge: normally all on <b>one port</b>, told apart by the stream ID as in SRT Bridge (see Listener · port forwarding).</li>
     <li><b>Receiving:</b> H.264 or H.265 in MPEG-TS, decoded by NVIDIA, Direct3D 11, Intel Quick Sync or software. Picture and sound go to an SDI output, to OMT or NDI, or are only shown in the preview.</li>
     <li><b>Sending:</b> one SDI input (or a test signal) as H.264 or H.265 with CBR, encoded by NVIDIA, Intel Quick Sync or software, with AAC sound from one stereo pair up to 16 channels.</li>
     <li>Every receive tile has its own process. Starting, stopping or changing one tile does not interrupt the others.</li>
@@ -74,19 +74,33 @@
     <li><b>SRT</b>: mode (caller or listener); as listener the ports (one for all or one per tile), the port or first port with the state of the Windows Firewall right next to it, latency, where to listen, default passphrase. The table shows per tile what the caller enters: address, port, stream ID, passphrase. Changes take effect with <b>Save</b>; a new mode or port reconnects running tiles. The latency here is the default: tiles take it over with "Use default" or "Apply defaults to all tiles".</li>
     <li><b>Internet access</b>, only as listener: <b>1 · Windows Firewall</b>: the button <b>Set firewall rule</b> writes <code>firewall-srt-listener.cmd</code> next to the settings and runs it; Windows asks for administrator approval. It replaces the rule "fastvideo SRT receiver (SRT listener)" with one for the saved listener ports; after new ports, set it again. Other firewall programs (for example GlassWire) must allow <code>fastvideo-receiver.exe</code> themselves, also for the detection of the public address. <b>2 · Port forwarding in the router</b>: which UDP ports to forward to which local address of this PC; give the PC a fixed address in the router (DHCP reservation). <b>3 · Public IP</b>: <b>Detect</b> asks the internet (STUN, otherwise HTTPS), <b>Save</b> stores it; empty = asked at every program start.</li>
   </ul>
-  <p><b>IPv6</b> (step 4 in Internet access, button <b>IPv6 help</b>): every device has its own public IPv6 address, so there is no port forwarding; the router only has to let the UDP port in to this PC. The SRT tile and step 4 show the stable IPv6 address of this PC, or "none" when the location has no IPv6. Callers enter it without brackets; the caller needs IPv6 as well.</p>
+  <p><b>IPv6</b> (step 4 in Internet access, button <b>IPv6 help</b>): every device has its own public IPv6 address, so there is no port forwarding; the router only has to let the UDP port in to this PC. The box SRT and step 4 show the stable IPv6 address of this PC, or "none" when the location has no IPv6. Callers enter it without brackets; the caller needs IPv6 as well.</p>
   <p>Mobile and some fibre connections have no public IPv4 address of their own (CGNAT): a forwarding does not work there. Then use SRT Bridge on a reachable server, with this receiver as caller.</p>
   <h4>In the same network</h4>
   <p>No port forwarding is needed; the caller enters the local address of this PC and the port. The firewall rule is still needed.</p>
 </section>
 
 <section id="h-general">
+  <h3>Talkback (General setup, box Control room)</h3>
+  <p>Talking with the studio over the data channel of SRT Bridge, two channels there and two back. No port has to be opened. It uses the link from SRT Bridge that the tally uses as well (Connection to the studio).</p>
+  <ul>
+    <li><b>Choose the sound devices</b>, that is all: a USB headset for example. They are kept, also when the plug is pulled and put in again.</li>
+    <li>The microphone is open until you press <b>mute</b>. While it is muted, nothing is sent.</li>
+    <li><b>Channels</b>: a headset has one microphone and gives it on both sides. With an audio interface, input 1 is left and input 2 is right; «input 1 on both sides» is for one microphone on an interface.</li>
+    <li><b>Gate</b>: mutes the sound of the studio, left and right each for itself, while nobody speaks there. Set the slider just above the noise: it must say «closed» in silence and «open» when somebody speaks.</li>
+    <li><b>Bitrate</b> 32 to 128 kbit/s, for speech 64 is plenty. The delay is about 0.15 s plus the way through the internet. On a bad line the sound can stutter; what comes too late is dropped, so the delay does not grow.</li>
+    <li><b>Listening on / off</b> silences the headphones without changing the volume.</li>
+    <li><b>Remote control</b>: microphone, listening and volume from a Stream Deck or Companion; see Help in the window Control room.</li>
+    <li><b>Test tone</b> plays left, then right, to find the right device. Loudspeakers next to an open microphone bring the voice back to the other side as an echo: use headphones.</li>
+  </ul>
   <h3>General setup</h3>
   <dl>
-    <dt>Productions</dt><dd>a production holds all four receivers, the send tile, the SRT mode and defaults and the preview rate, as a file in the folder "productions". The public and local address belong to the location and are not part of it. Loading one stops all streams; press Start when ready.</dd>
-    <dt>SRT (tile next to General setup)</dt><dd>shows the mode, where the tiles call or wait, the public address and the Windows Firewall as a lamp. <b>SRT setup…</b> opens the window with the cards SRT and Internet access. Changing the mode restarts running tiles and sets every tile's port (caller: the default port, listener: first port + tile number).
-      <b>Apply defaults to all tiles</b> gives all five tiles address or listener port, latency and passphrase from SRT setup; names, stream IDs, inputs and outputs stay.</dd>
-    <dt>Preview</dt><dd>pictures per second in the tiles. Changes at once; the streams keep running. A lower rate saves processor time, mostly in the window.</dd>
+    <dt>Productions</dt><dd>a production holds all four receivers, the send tile, the SRT mode and defaults and the preview rate, as a file in the folder "productions". The public and local address belong to the location and are not part of it. Loading one stops all streams; press Start when ready. ● marks the loaded one, <b>Save</b> stores into it. <b>New</b> puts the current setup into the list under a new name. <b>Import …</b> copies a file from anywhere into the list, <b>Save as …</b> writes one somewhere else, for example on a USB stick.</dd>
+    <dt>SRT</dt><dd>shows the mode, where the tiles call or wait, the public address and the Windows Firewall as a lamp. <b>⚙</b> opens the window with the cards SRT and Internet access. Changing the mode restarts running tiles and sets every tile's port (caller: the default port, listener: first port + tile number).
+      There, <b>Apply defaults to all tiles</b> gives all five tiles address or listener port, latency and passphrase from SRT setup; names, stream IDs, inputs and outputs stay.</dd>
+    <dt>Control room</dt><dd>shows the tally, the connection to the studio and the talkback. <b>Open</b> shows the window with everything about them: cameras, tally matrix, mixer, link from SRT Bridge, sound devices and remote control. It can be moved by its title and stay open while you work; closing it changes nothing, tally and talkback go on.</dd>
+    <dt>Encoder check</dt><dd>which encoders of this PC can be used for the send tile, measured at every program start. <b>Show table</b> shows the values of each.</dd>
+    <dt>Preview frames</dt><dd>pictures per second in the tiles. Changes at once; the streams keep running. A lower rate saves processor time, mostly in the window.</dd>
   </dl>
 </section>
 

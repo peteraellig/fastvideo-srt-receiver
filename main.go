@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -53,8 +54,19 @@ func main() {
 	setPreviewRate(cfg.PreviewFPS)
 	engine := newEngine(cfg, *cfgPath)
 	engine.start()
+	control := newControlRoom(filepath.Join(filepath.Dir(*cfgPath), "control.json"))
+	if a, ok := ln.Addr().(*net.TCPAddr); ok {
+		control.remote.webPort = a.Port
+	}
+	talk := newTalkRoom(filepath.Join(filepath.Dir(*cfgPath), "talkback.json"), control.config().Link)
+	cams := newCameraRoom(filepath.Join(filepath.Dir(*cfgPath), "cameras.json"), control.config().Link)
+	control.onLink = func(link string) { talk.setLink(link); cams.setLink(link) }
+	control.remote.talk = talk.eng // before the remote control starts
+	control.start()
+	talk.start()
+	cams.start()
 	go func() {
-		if err := http.Serve(ln, newWebServer(engine)); err != nil {
+		if err := http.Serve(ln, newWebServer(engine, control, talk, cams)); err != nil {
 			log.Printf("web server stopped: %v", err)
 		}
 	}()
@@ -64,6 +76,9 @@ func main() {
 		select {}
 	}
 	runWindow(url, engine)
+	cams.stop()
+	talk.stop()
+	control.stop()
 	engine.stopAll()
 	time.Sleep(200 * time.Millisecond) // let the goodbye packets leave
 	srtCleanup()                       // libsrt's threads must not run into the process exit (exit code 127)
