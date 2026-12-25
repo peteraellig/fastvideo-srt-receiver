@@ -2,9 +2,11 @@
 
 ## 1.0.11 · 25 December 2026
 
-- Open Control room to configure tally and map up to four remote cameras for vMix or a hardware controller.
-- Use USB audio devices for two-way talkback. Stream Deck and Companion can also control the Receiver.
-- NDI and OMT return inputs now reconnect automatically if a source disappears without disconnecting.
+- Use **Control room** to send tally signals to the venue and control up to four PTZ cameras via VISCA over IP.
+- Talk to the crew over USB audio devices. Stream Deck and Companion can also control Receiver.
+- The return feed now reconnects automatically if its NDI or OMT source drops out.
+
+Manuals · [Tally](https://fastvideo.ch/srt-tally.html) · [Talkback](https://fastvideo.ch/srt-talkback.html) · [PTZ](https://fastvideo.ch/srt-ptz.html)
 
 ## 0.2.14 · 22 December 2026
 
