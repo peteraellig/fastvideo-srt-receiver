@@ -1,4 +1,4 @@
-# fastvideo SRT Receiver 1.0.11 - new with tally, talkback and PTZ ViscaIP over NDI
+# <img src="logo/fast_video_SRT_receiver_logo.png" width="48" alt=""> fastvideo SRT Receiver 1.0.11 - new with tally, talkback and PTZ ViscaIP over NDI
 
 Receiver brings up to four SRT feeds into the control room and can send one return feed to the venue.
 
