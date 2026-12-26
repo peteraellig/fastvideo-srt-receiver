@@ -52,9 +52,10 @@ func (c *camerasConfig) validate() error {
 }
 
 type cameraRoom struct {
-	path string
-	id   string
-	net  *camnet.Control
+	path   string
+	id     string
+	net    *camnet.Control
+	events *eventLog // for "Show data", shared with the tally
 
 	apply sync.Mutex // one change at a time
 
@@ -65,8 +66,8 @@ type cameraRoom struct {
 	link   *datalink.Link
 }
 
-func newCameraRoom(path, wanted string) *cameraRoom {
-	c := &cameraRoom{path: path, id: datalink.NewID(), wanted: wanted}
+func newCameraRoom(path, wanted string, events *eventLog) *cameraRoom {
+	c := &cameraRoom{path: path, id: datalink.NewID(), wanted: wanted, events: events}
 	b, err := os.ReadFile(path)
 	if err == nil {
 		var cfg camerasConfig
@@ -158,12 +159,14 @@ func (c *cameraRoom) connect() {
 		OnConnect: func() {
 			lastErr = ""
 			log.Printf("camera control: connected to SRT Bridge %s", a.Host)
+			c.events.add("Connection for camera control made")
 		},
 		OnLost: func(err error) {
 			c.net.Lost()
 			if err.Error() != lastErr {
 				lastErr = err.Error()
 				log.Printf("camera control: no connection to SRT Bridge %s: %v", a.Host, err)
+				c.events.add("No connection for camera control: " + err.Error())
 			}
 		},
 	})

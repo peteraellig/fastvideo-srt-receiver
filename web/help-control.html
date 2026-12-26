@@ -1,4 +1,4 @@
-<!-- Help of the window Control room (help buttons in Tally and Talkback). control.js puts the real port into {URL} and, when a password is set, &key=PASSWORD into {KEY}. -->
+<!-- Help of the windows Tally, Talkback, Camera control and Remote control. control.js puts the real port into {URL} and, when a password is set, &key=PASSWORD into {KEY}. -->
 <nav class="toc">
   <button type="button" data-help="hc-tally">Tally</button>
   <button type="button" data-help="hc-talk">Talkback</button>
@@ -14,17 +14,19 @@
   <h3>Tally: how it works</h3>
   <p>The receiver asks your mixer which inputs are on air and tells the studio, over the data channel of SRT Bridge. There the sender shows it and passes it on to the lamps on the cameras. No port has to be opened in the router on either side.</p>
   <ol>
-    <li><b>Connection to the studio</b>: paste the link from SRT Bridge (Setup, Data channel). The sender in the studio gets the same link.</li>
-    <li><b>Tally source</b>: choose where the red light comes from: vMix, ATEM, TSL UMD 5.0, or HTTP commands from Companion, OBS and others.</li>
+    <li><b>General setup, Data channel ⚙</b>: paste the link from SRT Bridge (Setup, Data channel). The sender in the studio gets the same link.</li>
+    <li><b>Tally ⚙, Mixer</b>: choose where the red light comes from: vMix, ATEM, TSL UMD 5.0, or HTTP commands from Companion, OBS and others.</li>
     <li><b>Tally matrix</b>: click which inputs of the mixer show which camera. A camera can have several inputs, for example a picture-in-picture as well.</li>
+    <li>Tick <b>active</b> in the box Tally.</li>
   </ol>
   <p><b>PROGRAM</b> is red, <b>PREVIEW</b> is green with a dashed edge; the word is always written there too. If the mixer is gone, the tiles say NO MIXER and the studio is told so.</p>
-  <p>With <b>HTTP commands</b> as source the cameras are named directly, so the matrix is not used. With every other source, tally commands are refused, so that they cannot disturb the mixer.</p>
+  <p><b>Switched off</b> (active without a tick), neither the mixer nor SRT Bridge is called, and the lamps in the studio go out. Mixer, matrix and link stay stored.</p>
+  <p>With <b>HTTP commands</b> as mixer <b>Remote control</b> must be active too, because the commands come in through its port. The cameras are named directly, so the matrix is not used. With every other source, tally commands are refused, so that they cannot disturb the mixer.</p>
 </section>
 
 <section id="hc-talk">
   <h3>Talkback: how it works</h3>
-  <p>Talking with the studio over the same connection, two channels there and two back. Choose a microphone and headphones, that is all.</p>
+  <p>Talking with the studio over the same connection, two channels there and two back. Choose a microphone and headphones with <b>⚙</b> and tick <b>active</b> in General setup, that is all. Switched off, no sound device is opened and nothing is connected; the devices stay chosen.</p>
   <ul>
     <li><b>Microphone</b>: open or muted. While it is muted, nothing is sent.</li>
     <li><b>Listening on / off</b>: switches the headphones off and on again. The volume stays as it was set.</li>
@@ -50,9 +52,9 @@
 <section id="hc-port">
   <h3>Port and password</h3>
   <h4>What is the port for?</h4>
-  <p>Many programs run on one PC. The port is the number of the door behind which this one listens for commands. A button on the Stream Deck calls the address of the PC <i>and</i> this number. Tally and talkback share one port. It is always open while the program runs, whatever the tally source is.</p>
+  <p>Many programs run on one PC. The port is the number of the door behind which this one listens for commands. A button on the Stream Deck calls the address of the PC <i>and</i> this number. Tally and talkback share one port. It is open while <b>active</b> is ticked in the box Remote control; without the tick it is closed, and buttons on a Stream Deck do nothing.</p>
   <h4>Choosing it yourself</h4>
-  <p>Card <b>Remote control</b>: type a number, <b>Save</b>. It works at once. The standard is <b>8894</b>. Change it only when the card says that the port could not be opened, because another program has it. Good numbers are 1024 to 49151, for example 8895 or 8900. After a change, the addresses on your buttons need the new number too. The port has nothing to do with SRT, and it must <b>not</b> be forwarded in the router.</p>
+  <p>General setup, <b>Remote control ⚙</b>: type a number, <b>Save</b>. It works at once. The standard is <b>8894</b>. Change it only when the box says that the port could not be opened, because another program has it. Good numbers are 1024 to 49151, for example 8895 or 8900. After a change, the addresses on your buttons need the new number too. The port has nothing to do with SRT, and it must <b>not</b> be forwarded in the router.</p>
   <h4>Who may send commands?</h4>
   <table class="hcTable">
     <tr><th></th><th>Talkback</th><th>Tally (source: HTTP commands)</th></tr>
@@ -83,7 +85,7 @@
   <p>Every talkback command answers with the state:</p>
   <pre>{"listen":"on","listen_db":0,"mic":"off","sending":false,"studio_speaking":false}</pre>
   <dl>
-    <dt>mic, listen</dt><dd>"on", "off", or "none" when no device is chosen</dd>
+    <dt>mic, listen</dt><dd>"on", "off", or "none" when no device is chosen or the talkback is switched off</dd>
     <dt>listen_db</dt><dd>volume of the headphones, −40 to 20</dd>
     <dt>sending</dt><dd>true: the microphone is open and the studio is connected</dd>
     <dt>studio_speaking</dt><dd>true: somebody in the studio is speaking (the gate is open)</dd>
@@ -134,11 +136,12 @@ web.DownloadString("{URL}/api/talk?mic=off{KEY}")</pre>
 <section id="hc-wrong">
   <h3>When it does not work</h3>
   <dl>
-    <dt>No answer</dt><dd>Wrong port or wrong address, the program is not running, or a firewall blocks it. The card Remote control says whether the port is open and for whom.</dd>
+    <dt>No answer</dt><dd>Remote control is switched off, wrong port or wrong address, the program is not running, or a firewall blocks it. The box Remote control says whether the port is open and for whom.</dd>
     <dt>401 wrong password</dt><dd>A password is set, but <code class="plain">key=</code> is missing or wrong.</dd>
     <dt>403 forbidden</dt><dd>The command came from another device and no password is set, or it came from a web page in a browser. Web pages without the password are never allowed.</dd>
-    <dt>409 no microphone</dt><dd>Choose a device in the card Talkback first.</dd>
-    <dt>409 the tally comes from somewhere else</dt><dd>Choose HTTP commands as tally source.</dd>
+    <dt>409 no microphone</dt><dd>Choose a device in the window Talkback first.</dd>
+    <dt>409 the talkback is switched off</dt><dd>Tick active in the box Talkback.</dd>
+    <dt>409 the tally comes from somewhere else</dt><dd>Choose HTTP commands as mixer in the window Tally, and tick active there.</dd>
     <dt>400</dt><dd>A typing error in the command; the answer says what is expected.</dd>
   </dl>
 </section>

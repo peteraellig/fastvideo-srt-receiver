@@ -29,6 +29,7 @@ import (
 )
 
 type remoteSetup struct {
+	off     bool
 	port    int
 	network bool
 }
@@ -55,7 +56,7 @@ func newRemoteServer() *remoteServer {
 
 func (s *remoteServer) set(c ControlConfig) {
 	s.mu.Lock()
-	s.want, s.key = remoteSetup{c.HTTPPort, c.HTTPKey != "" || c.Source == "http"}, c.HTTPKey
+	s.want, s.key = remoteSetup{c.RemoteOff, c.HTTPPort, c.HTTPKey != "" || c.sourceInUse() == "http"}, c.HTTPKey
 	s.mu.Unlock()
 	select {
 	case s.change <- struct{}{}:
@@ -94,7 +95,9 @@ func (s *remoteServer) run() {
 		s.mu.Unlock()
 		var srv *http.Server
 		ended := make(chan struct{})
-		if ln, err := s.listen(want); err != nil {
+		if want.off {
+			s.tell(false, "switched off")
+		} else if ln, err := s.listen(want); err != nil {
 			s.tell(false, err.Error())
 			time.AfterFunc(time.Second, func() { close(ended) }) // try again
 		} else {
@@ -162,7 +165,7 @@ func (s *remoteServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	if path != "/api/tally" && path != "/api/talk" {
-		http.Error(w, "use /api/tally or /api/talk, see Help in the window Control room", http.StatusNotFound)
+		http.Error(w, "use /api/tally or /api/talk, see Help in the window Remote control", http.StatusNotFound)
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
@@ -238,8 +241,12 @@ func serveTalk(w http.ResponseWriter, r *http.Request, e *talkback.Engine) {
 		most = time.Duration(n) * time.Second
 	}
 	if mic != "" {
+		if e.Config().Off && mic != "off" {
+			http.Error(w, "the talkback is switched off in General setup", http.StatusConflict)
+			return
+		}
 		if e.Config().In.None() && mic != "off" {
-			http.Error(w, "no microphone is chosen in the card Talkback", http.StatusConflict)
+			http.Error(w, "no microphone is chosen in the window Talkback", http.StatusConflict)
 			return
 		}
 		e.Mic(func(open bool) bool { return mic == "on" || (mic == "toggle" && !open) }, most)
@@ -264,8 +271,8 @@ func serveTalk(w http.ResponseWriter, r *http.Request, e *talkback.Engine) {
 		return map[bool]string{true: map[bool]string{true: "on", false: "off"}[on], false: "none"}[chosen]
 	}
 	writeJSON(w, map[string]any{
-		"mic":             word(!st.Config.In.None(), !st.Config.Muted),
-		"listen":          word(!st.Config.Out.None(), !st.Config.ListenOff),
+		"mic":             word(!st.Config.Off && !st.Config.In.None(), !st.Config.Muted),
+		"listen":          word(!st.Config.Off && !st.Config.Out.None(), !st.Config.ListenOff),
 		"listen_db":       st.Config.OutDB,
 		"sending":         st.Sending && !st.Config.Muted, // somebody in the studio can hear it
 		"studio_speaking": st.Talking && (st.Open[0] || st.Open[1]),

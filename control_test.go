@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -309,5 +310,60 @@ func TestMatrix(t *testing.T) {
 	c.updateLocked()
 	if valid, _, _ := datalink.DecodeTally(c.sent); valid || len(c.kick) != 1 {
 		t.Fatal("the studio must hear that the mixer is gone")
+	}
+}
+
+// The switch of the tally: off, neither mixer nor bridge is called; settings from before the switch stay as they were.
+func TestTallySwitch(t *testing.T) {
+	link := "srtdata://127.0.0.1:1/?key=topsecret&fp=" + strings.Repeat("ab", 32)
+	load := func(content string) ControlConfig {
+		path := filepath.Join(t.TempDir(), "control.json")
+		if content != "" {
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return newControlRoom(path).config()
+	}
+	for _, k := range []struct {
+		content        string
+		off, remoteOff bool
+	}{
+		{"", true, true},
+		{`{"link":"` + link + `","source":"none"}`, true, false},
+		{`{"link":"` + link + `","source":"vmix","vmix_addr":"127.0.0.1"}`, false, false},
+		{`{"link":"` + link + `","source":"tsl","off":true,"remote_off":true}`, true, true},
+		{`{"source":"none","off":false,"remote_off":false}`, false, false},
+	} {
+		if c := load(k.content); c.Off != k.off || c.RemoteOff != k.remoteOff {
+			t.Fatalf("%q: off %v, remote off %v", k.content, c.Off, c.RemoteOff)
+		}
+	}
+
+	c := newControlRoom(filepath.Join(t.TempDir(), "control.json"))
+	passed := []string{}
+	c.onLink = func(l string) { passed = append(passed, l) }
+	c.start()
+	defer c.stop()
+	hasLink := func() bool { c.mu.Lock(); defer c.mu.Unlock(); return c.link != nil }
+	change := func(f func(*ControlConfig)) {
+		t.Helper()
+		next := c.config()
+		f(&next)
+		if err := c.set(next); err != nil {
+			t.Fatal(err)
+		}
+	}
+	change(func(n *ControlConfig) { n.Link = link })
+	if hasLink() || len(passed) != 1 {
+		t.Fatal("switched off, the tally must not connect, but talkback and cameras get the link", hasLink(), passed)
+	}
+	change(func(n *ControlConfig) { n.Off = false })
+	if !hasLink() || len(passed) != 1 {
+		t.Fatal("switched on, the tally must connect", hasLink(), passed)
+	}
+	change(func(n *ControlConfig) { n.Off = true })
+	if hasLink() || c.config().Link != link {
+		t.Fatal("switched off, the connection must end and the link stay")
 	}
 }

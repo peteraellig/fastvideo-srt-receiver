@@ -177,7 +177,7 @@ label.check input { width: 16px; height: 16px; margin: 0; }
 /* ---- receiver: word next to the logo, send tile at the bottom ---- */
 .titleBox { display: flex; align-items: center; gap: 10px; }
 #sendTile .levels { margin-top: 6px; }
-/* ---- General setup: boxes SRT, Encoder check and Control room ---- */
+/* ---- General setup: boxes SRT and Encoder check ---- */
 .srtFacts { margin-top: 4px; } .gBox .facts span:nth-child(odd) { color: #b3c2de; }
 .gBox .lamp { min-height: 22px; }
 .tbLine.two { height: 38px; } .tbLine.two span { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -236,11 +236,27 @@ dialog.float { position: fixed; z-index: 20; inset: 0 auto auto 0; width: min(58
 #newDlg { width: min(380px, 96vw); }
 .tyButtons { display: flex; gap: 8px; margin-top: 12px; } .tyButtons .last { margin-left: auto; }
 #encDlg { width: min(1060px, 96vw); }
-#crDlg { width: min(1260px, 97vw); max-height: 96vh; background: var(--bg); } #crDlg[open] { display: flex; flex-direction: column; } #crDlg .floatHead { flex: none; }
-.crBody { flex: 1; min-height: 0; overflow-y: auto; }
+#dcDlg label { margin-top: 10px; }
+.dcFacts { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 3px 10px; margin: 0; font-size: 12px; } .dcFacts dt { color: var(--dim); } .dcFacts dd { margin: 0; min-height: 34px; overflow-wrap: anywhere; } .dcFacts dd:nth-of-type(1) { min-height: 0; }
+#ddDlg { width: min(700px, 96vw); } #ddDlg h3 { margin: 10px 0 4px; }
+.ddTable { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; } .ddTable th { color: var(--dim); font-weight: 600; }
+.ddTable th, .ddTable td { text-align: right; padding: 4px 6px; border-bottom: 1px solid #2a4170; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ddTable :is(th, td):nth-child(1) { width: 34%; text-align: left; } .ddTable :is(th, td):nth-child(2) { width: 20%; text-align: left; } .ddTable td.live { color: var(--ok-text); font-weight: 700; } .ddTable td.bad { color: var(--bad); font-weight: 700; }
+.ddLine { margin: 6px 0 0; font-size: 12px; height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ddLog { height: 190px; overflow-y: auto; background: #0e1830; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; user-select: text; }
+.tyButtons { display: flex; gap: 8px; margin-top: 12px; } .tyButtons .last { margin-left: auto; }
+.tyLine { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 20px; font-size: 12px; font-weight: 700; color: var(--dim); }
+.tyLine span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tyLine i { flex: none; width: 14px; height: 14px; border-radius: 4px; border: 2px dashed #5d6f92; }
+.tyLine.wait { color: var(--wait-text); } .tyLine.wait i { border: 3px solid #e0a030; }
+.tyLine.live { color: var(--ok-text); } .tyLine.live i { border: 2px solid #b8ffe0; background: #2fc486; }
+.tyLine.bad { color: var(--bad); } .tyLine.bad i { border: 3px solid #e5483c; border-radius: 50%; }
+.rcFields { margin-top: 10px; } .rcFields label { flex: 1; }
 
-/* ---- window Control room ---- */
-.crCams { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+/* ---- window Tally ---- */
+#tyDlg { width: min(1180px, 97vw); max-height: 96vh; overflow-y: auto; } #tyDlg h3 { margin: 12px 0 4px; font-size: 13px; }
+.tyMixer { align-items: end; min-height: 52px; } .tyMixer .tyLine { flex: 1; height: 30px; }
+.crCams { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
 .crCam { border: 3px solid var(--line); border-radius: 10px; padding: 12px; text-align: center; background: var(--card); min-width: 0; }
 .crCam span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crCam .crName { font-size: 15px; font-weight: 650; }
@@ -250,7 +266,6 @@ dialog.float { position: fixed; z-index: 20; inset: 0 auto auto 0; width: min(58
 .crCam.pgm { background: #d8141f; border-color: #fff; color: #fff; }
 .crCam.prv { background: #35c46a; border-color: #06331a; border-style: dashed; color: #04210f; }
 .crCam.off b, .crCam.none b { color: var(--dim); font-weight: 400; }
-.crMatrixCard { margin-bottom: 10px; }
 .crScroll { overflow-x: auto; }
 #crMatrix { border-collapse: collapse; width: 100%; min-width: 1000px; table-layout: fixed; }
 #crMatrix th, #crMatrix td { padding: 3px; text-align: center; border-bottom: 1px solid #2a4170; }
@@ -261,16 +276,10 @@ dialog.float { position: fixed; z-index: 20; inset: 0 auto auto 0; width: min(58
 #crMatrix .crHint { font-weight: 400; }
 .crCell { display: block; width: 100%; height: 28px; padding: 0; background: #16284a; }
 .crCell[aria-pressed="true"] { background: var(--action); border-color: var(--edge); }
-.crRow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
-.crRow form { margin: 8px 0; } .crRow label { display: block; margin-bottom: 8px; }
-.crRow label input, .crRow label select { display: block; width: 100%; }
-.crRow .cardHead { display: flex; justify-content: space-between; align-items: center; min-height: 32px; } .crRemote { grid-column: 1 / -1; } .crRemote form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 14px; align-items: end; margin-bottom: 0; } .crRemote form button { margin-bottom: 8px; }
 .hcTable { border-collapse: collapse; margin: 8px 0; } .hcTable th, .hcTable td { border: 1px solid var(--line); padding: 5px 10px; text-align: left; vertical-align: top; } .hcTable th { font-weight: 600; }
 #controlHelpBody code:not(.plain) { cursor: copy; } #controlHelpBody pre { background: #0b1220; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; overflow-x: auto; }
-.crFacts { margin-top: 10px; } #crOffline { min-height: 16px; margin: 6px 0 0; }
-/* camera control in the window Control room */
-.crWide { grid-column: 1 / -1; } .crRow .gActive { display: flex; margin: 0 14px 0 auto; } .crRow .gActive input { display: inline; width: 16px; }
-.camTop { display: flex; gap: 14px; align-items: end; } .camTop label { flex: 1; } .camTop button { margin-bottom: 8px; }
+/* window Camera control */
+#camDlg { width: min(1040px, 97vw); } .camWho { max-width: 420px; margin: 10px 0 8px; }
 #camTable { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; } #camTable th { color: var(--dim); font-weight: 600; text-align: left; }
 #camTable :is(th, td) { padding: 4px 8px 4px 0; border-bottom: 1px solid #2a4170; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #camTable th:nth-child(1) { width: 82px; } #camTable th:nth-child(2) { width: 150px; } #camTable th:nth-child(4) { width: 210px; } #camTable :is(th:nth-child(5), th:nth-child(6)) { width: 100px; } #camTable th:nth-child(7) { width: 96px; }

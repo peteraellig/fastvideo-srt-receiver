@@ -58,8 +58,8 @@ func main() {
 	if a, ok := ln.Addr().(*net.TCPAddr); ok {
 		control.remote.webPort = a.Port
 	}
-	talk := newTalkRoom(filepath.Join(filepath.Dir(*cfgPath), "talkback.json"), control.config().Link)
-	cams := newCameraRoom(filepath.Join(filepath.Dir(*cfgPath), "cameras.json"), control.config().Link)
+	talk := newTalkRoom(filepath.Join(filepath.Dir(*cfgPath), "talkback.json"), control.config().Link, control.events)
+	cams := newCameraRoom(filepath.Join(filepath.Dir(*cfgPath), "cameras.json"), control.config().Link, control.events)
 	control.onLink = func(link string) { talk.setLink(link); cams.setLink(link) }
 	control.remote.talk = talk.eng // before the remote control starts
 	control.start()
@@ -72,6 +72,7 @@ func main() {
 	}()
 	url := "http://" + ln.Addr().String() + "/"
 	log.Printf("interface on %s", url)
+	reopen.start(filepath.Dir(*cfgPath))
 	if *headless {
 		select {}
 	}

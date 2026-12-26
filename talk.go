@@ -1,7 +1,8 @@
 package main
 
 // Talkback (package talkback): connects the sound engine with the data channel of SRT Bridge. It uses the link of the
-// control room and a connection of its own ("audio"), which only exists while a sound device is chosen.
+// control room and a connection of its own ("audio"), which only exists while a sound device is chosen
+// and the talkback is active (switch in General setup).
 // Settings in talkback.json next to config.json, not in the productions: the devices belong to this PC.
 
 import (
@@ -16,8 +17,9 @@ import (
 )
 
 type talkRoom struct {
-	eng *talkback.Engine
-	id  string
+	eng    *talkback.Engine
+	id     string
+	events *eventLog // for "Show data", shared with the tally
 
 	apply sync.Mutex // one change of the connection at a time
 
@@ -27,10 +29,10 @@ type talkRoom struct {
 	link   *datalink.Link
 }
 
-func newTalkRoom(path, wanted string) *talkRoom {
-	t := &talkRoom{id: datalink.NewID(), wanted: wanted}
+func newTalkRoom(path, wanted string, events *eventLog) *talkRoom {
+	t := &talkRoom{id: datalink.NewID(), wanted: wanted, events: events}
 	t.eng = talkback.New(talkback.Options{
-		Path: path, Gate: true, Write: writeConfigFile,
+		Path: path, Gate: true, Switch: true, Write: writeConfigFile,
 		Send: func(b []byte) bool {
 			l := t.current()
 			return l != nil && l.Send(datalink.Audio, 0, b)
@@ -102,11 +104,13 @@ func (t *talkRoom) connect() {
 		OnConnect: func() {
 			lastErr = ""
 			log.Printf("talkback: connected to SRT Bridge %s", a.Host)
+			t.events.add("Connection for talkback made")
 		},
 		OnLost: func(err error) {
 			if err.Error() != lastErr {
 				lastErr = err.Error()
 				log.Printf("talkback: no connection to SRT Bridge %s: %v", a.Host, err)
+				t.events.add("No connection for talkback: " + err.Error())
 			}
 		},
 	})

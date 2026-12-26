@@ -1,6 +1,6 @@
 'use strict';
-// Camera control in the window Control room and its line in General setup (cameras.go). Uses $, el, api, sure of app.js
-// and dataError of talk.js. States are always written out, never told by colour alone.
+// Camera control: box in General setup and its floating window (cameras.go). Uses $, el, api, sure, floatWindow of
+// app.js and dataError of talk.js; tells its state to control.js (camstate). States are always written out, never told by colour alone.
 {
   const COUNT = 4, form = $('#camForm'), pick = $('#camAdapter'), rows = [];
   let st = null, adapters = '', busy = false, timer = 0;
@@ -25,10 +25,12 @@
     rows.push({ addr, state, there: cells[3], sent: cells[4], back: cells[5], web });
   }
 
+  floatWindow($('#camDlg'), $('#camEdit'), () => {});
   function say(text, bad, stay) {
-    const n = $('#camNote');
+    const n = $($('#camDlg').open ? '#camNote' : '#camSaved');
+    $('#camNote').textContent = $('#camSaved').textContent = '';
     n.textContent = n.title = text;
-    n.className = 'titleNote' + (bad ? ' err' : '');
+    n.className = 'gNote' + (bad ? ' err' : '');
     clearTimeout(timer);
     if (!stay) timer = setTimeout(() => { n.textContent = n.title = ''; }, bad ? 8000 : 2000);
   }
@@ -58,7 +60,7 @@
     const l = st.link;
     if (!st.on) return ['', 'off'];
     if (!st.cameras.some(c => c.addr)) return ['wait', 'no address for a camera yet'];
-    if (!st.has_link) return ['wait', 'the link to the studio is missing'];
+    if (!st.has_link) return ['wait', 'no link yet: Data channel ⚙'];
     if (!l.connected) return ['bad', 'not connected' + (l.error ? ': ' + dataError(l.error) : '')];
     if (!(l.peers && l.peers.length) || !st.net.studio) return ['wait', 'the studio has camera control not switched on'];
     return null;
@@ -102,12 +104,14 @@
       sum = wrong ? [wrong.kind, `camera ${wrong.n} ${wrong.text}` + (good.length ? ` · ready: ${good.join(', ')}` : '')]
         : ['live', `ready: camera ${good.join(', ')}`];
     }
-    $('#camLamp').className = 'lamp ' + sum[0];
-    put($('span', $('#camLamp')), sum[1]);
-    $('#crBoxCam').className = 'tbLine ' + sum[0];
-    put($('span', $('#crBoxCam')), 'Camera control: ' + sum[1]);
+    show(...sum);
+    document.dispatchEvent(new CustomEvent('camstate', { detail: st })); // for the box Data channel (control.js)
     $('#camRemove').disabled = busy || !st.cameras.some(c => c.addr);
     $('#camSave').disabled = busy;
+  }
+
+  function show(kind, text) {
+    for (const id of ['#camLine', '#camState']) { $(id).className = 'tyLine ' + kind; put($('span', $(id)), text); }
   }
 
   async function change(call, ok) {
@@ -145,11 +149,11 @@
 
   (async () => {
     for (;;) {
-      const open = $('#crDlg').open;
+      const open = $('#camDlg').open;
       try {
         const now = await (await fetch('/api/cameras' + (open ? '?adapters' : ''))).json();
         if (!busy) { st = now; render(); }
-      } catch { put($('span', $('#crBoxCam')), 'Camera control: the program does not answer'); $('#crBoxCam').className = 'tbLine bad'; }
+      } catch { show('bad', 'The program does not answer'); }
       await new Promise(r => setTimeout(r, open ? 300 : 700));
     }
   })();

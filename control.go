@@ -1,11 +1,14 @@
 package main
 
-// Control room (tab in the interface): takes the tally from the mixer, makes cameras of it with the tally matrix and
-// sends it to the studio over the data channel of SRT Bridge. Works on its own: no receiver has to run, so it also
+// Tally and remote control (boxes in General setup): takes the tally from the mixer, makes cameras of it with the tally
+// matrix and sends it to the studio over the data channel of SRT Bridge. Works on its own: no receiver has to run, so it also
 // serves when vMix, OBS or an ATEM fetches the SRT streams itself.
 //
 // Sending (Peter 2026-12-23): only changes. After a cut the new state goes out tallyRepeats times or until the next
 // cut, then nothing. Whoever connects asks once for everything (datalink.Ask) and gets the present state.
+//
+// Switched off (Off), neither the mixer nor the bridge is called; the talkback and the cameras have connections of
+// their own and use the same link.
 //
 // The settings are in control.json next to config.json, not in the productions: they hold the key of the bridge.
 
@@ -33,24 +36,42 @@ const (
 )
 
 type ControlConfig struct {
-	Link     string          `json:"link"` // from SRT Bridge, holds the key; "" = not connected to a studio
-	Source   string          `json:"source"`
-	VmixAddr string          `json:"vmix_addr"`
-	AtemAddr string          `json:"atem_addr"`
-	TslPort  int             `json:"tsl_port"`
-	TslFirst int             `json:"tsl_first"` // TSL display number of input 1
-	HTTPPort int             `json:"http_port"` // remote control (remote.go), always open
-	HTTPKey  string          `json:"http_key"`  // its password; "" = see remote.go who may send
-	Names    [cameras]string `json:"names"`
-	Inputs   [cameras][]int  `json:"inputs"` // mixer inputs that show this camera
+	Link     string `json:"link"` // from SRT Bridge, holds the key; "" = not connected to a studio
+	Off      bool   `json:"off"`  // the tally is switched off in General setup
+	Source   string `json:"source"`
+	VmixAddr string `json:"vmix_addr"`
+	AtemAddr string `json:"atem_addr"`
+	TslPort  int    `json:"tsl_port"`
+	TslFirst int    `json:"tsl_first"` // TSL display number of input 1
+	HTTPPort int    `json:"http_port"` // remote control (remote.go)
+	HTTPKey  string `json:"http_key"`  // its password; "" = see remote.go who may send
+	// RemoteOff: the port of the remote control is closed.
+	RemoteOff bool            `json:"remote_off"`
+	Names     [cameras]string `json:"names"`
+	Inputs    [cameras][]int  `json:"inputs"` // mixer inputs that show this camera
 }
 
 func defaultControl() ControlConfig {
-	c := ControlConfig{Source: "none", VmixAddr: "127.0.0.1", TslPort: 8900, TslFirst: 1, HTTPPort: 8894}
+	c := ControlConfig{Off: true, RemoteOff: true, Source: "none", VmixAddr: "127.0.0.1", TslPort: 8900, TslFirst: 1, HTTPPort: 8894}
 	for i := range c.Inputs {
 		c.Names[i], c.Inputs[i] = "Camera "+string(rune('1'+i)), []int{i + 1}
 	}
 	return c
+}
+
+// linkInUse and sourceInUse are what the tally itself works with.
+func (c *ControlConfig) linkInUse() string {
+	if c.Off {
+		return ""
+	}
+	return c.Link
+}
+
+func (c *ControlConfig) sourceInUse() string {
+	if c.Off {
+		return "none"
+	}
+	return c.Source
 }
 
 func (c *ControlConfig) validate() error {
@@ -100,8 +121,9 @@ func (c *ControlConfig) validate() error {
 }
 
 type ControlRoom struct {
-	path string
-	id   string
+	path   string
+	id     string
+	events *eventLog // for "Show data"
 	// The talkback uses the same link; set before the interface starts.
 	onLink func(string)
 	remote *remoteServer
@@ -124,14 +146,26 @@ type ControlRoom struct {
 }
 
 func newControlRoom(path string) *ControlRoom {
-	c := &ControlRoom{path: path, id: datalink.NewID(), cfg: defaultControl(), text: "no source chosen", kick: make(chan struct{}, 1), quit: make(chan struct{}), remote: newRemoteServer()}
+	c := &ControlRoom{path: path, id: datalink.NewID(), events: &eventLog{}, cfg: defaultControl(), text: "no source chosen", kick: make(chan struct{}, 1), quit: make(chan struct{}), remote: newRemoteServer()}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return c
 	}
 	cfg := defaultControl()
 	if err == nil {
-		err = json.Unmarshal(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), &cfg)
+		b := bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
+		var has struct {
+			Off       *bool `json:"off"`
+			RemoteOff *bool `json:"remote_off"`
+		}
+		if err = json.Unmarshal(b, &cfg); err == nil && json.Unmarshal(b, &has) == nil {
+			if has.Off == nil {
+				cfg.Off = cfg.Source == "none" // stored before there was a switch: on when it was set up
+			}
+			if has.RemoteOff == nil {
+				cfg.RemoteOff = false // the port was always open
+			}
+		}
 	}
 	if err == nil {
 		err = cfg.validate()
@@ -193,17 +227,20 @@ func (c *ControlRoom) set(next ControlConfig) error {
 	c.cfg = next
 	c.mu.Unlock()
 	c.remote.set(next)
-	if next.Source != old.Source || next.VmixAddr != old.VmixAddr || next.AtemAddr != old.AtemAddr || next.TslPort != old.TslPort ||
+	if next.sourceInUse() != old.sourceInUse() || next.VmixAddr != old.VmixAddr || next.AtemAddr != old.AtemAddr || next.TslPort != old.TslPort ||
 		next.TslFirst != old.TslFirst {
 		c.stopSource()
 		c.startSource(next)
 	}
-	if next.Link != old.Link {
+	if next.linkInUse() != old.linkInUse() {
+		if next.linkInUse() == "" && c.connected() {
+			time.Sleep(3 * tallyEvery) // stopSource has said "no tally", let it leave: the lamps go out at once
+		}
 		c.stopLink()
 		c.startLink(next)
-		if c.onLink != nil {
-			c.onLink(next.Link)
-		}
+	}
+	if next.Link != old.Link && c.onLink != nil {
+		c.onLink(next.Link)
 	}
 	c.mu.Lock()
 	c.updateLocked()
@@ -211,7 +248,14 @@ func (c *ControlRoom) set(next ControlConfig) error {
 	return nil
 }
 
+func (c *ControlRoom) connected() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.link != nil && c.link.Status().Connected
+}
+
 func (c *ControlRoom) startSource(cfg ControlConfig) {
+	cfg.Source = cfg.sourceInUse()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	c.stopC, c.doneC = cancel, done
@@ -269,6 +313,9 @@ func (c *ControlRoom) updateLocked() {
 		return
 	}
 	c.states, c.sent = next, msg
+	if c.link != nil {
+		c.events.add(tallyText(c.ok, next[:]))
+	}
 	select {
 	case c.kick <- struct{}{}:
 	default:
@@ -306,12 +353,9 @@ func (c *ControlRoom) sendTally() {
 }
 
 func (c *ControlRoom) startLink(cfg ControlConfig) {
-	if cfg.Link == "" {
-		return
-	}
-	a, err := datalink.Parse(cfg.Link)
+	a, err := datalink.Parse(cfg.linkInUse())
 	if err != nil {
-		return // validate has checked it
+		return // no link or switched off; validate has checked the others
 	}
 	name, _ := os.Hostname()
 	var lastErr string // only used on the goroutine of the link
@@ -322,16 +366,19 @@ func (c *ControlRoom) startLink(cfg ControlConfig) {
 		OnConnect: func() {
 			lastErr = ""
 			log.Printf("control room: connected to SRT Bridge %s", a.Host)
+			c.events.add("Connection for tally made")
 			c.sendTally() // the studios may have missed changes
 		},
 		OnLost: func(err error) {
 			if err.Error() != lastErr {
 				lastErr = err.Error()
 				log.Printf("control room: no connection to SRT Bridge %s: %v", a.Host, err)
+				c.events.add("No connection for tally: " + err.Error())
 			}
 		},
 		OnFrame: func(f datalink.Frame) {
 			if f.Type == datalink.Ask {
+				c.events.add("The studio asks for the present tally")
 				c.sendTally()
 			}
 		},

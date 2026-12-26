@@ -119,6 +119,15 @@ func TestRemotePort(t *testing.T) {
 	wait(false, "port of this interface")
 	s.set(ControlConfig{HTTPPort: port})
 	wait(true, "only for this PC")
+	s.set(ControlConfig{HTTPPort: port, RemoteOff: true})
+	wait(false, "switched off")
+	if ln, err := net.Listen("tcp", taken.Addr().String()); err != nil {
+		t.Fatal("switched off, the port stays open", err)
+	} else {
+		ln.Close()
+	}
+	s.set(ControlConfig{HTTPPort: port})
+	wait(true, "only for this PC")
 	s.stop()
 	if ln, err := net.Listen("tcp", taken.Addr().String()); err != nil {
 		t.Fatal("the port stays open", err)

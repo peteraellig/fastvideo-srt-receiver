@@ -1,5 +1,11 @@
 # fastvideo SRT Receiver changelog
 
+## 1.0.14 · 26 December 2026
+
+- Fixed a blank window on startup. You can now reopen the window without interrupting active streams, even if the interface needs to restart.
+- Fixed audio drift and stream interruptions caused by jumps in the source clock.
+- General setup now opens each control in its own window. Tally, talkback and remote control can be switched on individually.
+
 ## 1.0.11 · 25 December 2026
 
 - Use **Control room** to send tally signals to the venue and control up to four PTZ cameras via VISCA over IP.

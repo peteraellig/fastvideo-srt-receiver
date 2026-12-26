@@ -658,6 +658,12 @@ function sure(button, action) {
   button.sure = setTimeout(button.unsure, 4000);
 }
 // A floating window: the program can be used while it is open. It opens beside its button and is moved by its title.
+let frontmost = 20;
+function toFront(dlg) { dlg.style.zIndex = ++frontmost; }
+document.addEventListener('pointerdown', ev => {
+  const dlg = ev.target.closest('dialog.float, #talkDlg');
+  if (dlg) toFront(dlg);
+}, true);
 function floatWindow(dlg, opener, fill) {
   const head = $('.floatHead', dlg);
   const place = (x, y) => { // always wholly reachable
@@ -669,6 +675,7 @@ function floatWindow(dlg, opener, fill) {
     fill();
     const r = opener.getBoundingClientRect();
     dlg.show();
+    toFront(dlg);
     // the first time below the button, or above it when there is no room; then where it was
     if (!dlg.style.left) place(r.right - dlg.offsetWidth, r.bottom + 10 + dlg.offsetHeight <= innerHeight ? r.bottom + 10 : r.top - 10 - dlg.offsetHeight);
     else place(dlg.offsetLeft, dlg.offsetTop);
@@ -686,6 +693,22 @@ function floatWindow(dlg, opener, fill) {
     ev.preventDefault();
   });
 }
+
+// Window: opened again by hand or daily (reopen_windows.go).
+async function loadWindow() {
+  const w = await api('GET', '/api/window');
+  $('#winDaily').checked = w.daily; $('#winTime').value = w.time; $('#winNow').disabled = !w.open;
+}
+async function saveWindow() {
+  try { await api('PUT', '/api/window', { daily: $('#winDaily').checked, time: $('#winTime').value }); say($('#winMsg'), 'saved'); }
+  catch (e) { say($('#winMsg'), e.message, true); loadWindow().catch(() => {}); }
+}
+$('#winDaily').onchange = saveWindow;
+$('#winTime').onchange = () => { if ($('#winTime').value) saveWindow(); };
+$('#winNow').onclick = async () => {
+  try { await api('POST', '/api/window/reopen', {}); } catch (e) { say($('#winMsg'), e.message, true); }
+};
+loadWindow().catch(() => {});
 
 $('#previewRate').onchange = async ev => {
   try { await api('PUT', '/api/preview-rate', { fps: Number(ev.target.value) }); }
