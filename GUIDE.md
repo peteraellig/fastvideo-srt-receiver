@@ -23,7 +23,7 @@ Two UHD channels were tested at up to 60p through the full **Sender → Bridge �
 
 ## Connect your first stream
 
-1. Download the [Windows x64 installer for version 1.0.14](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v1.0.14). Install Microsoft Edge WebView2 Runtime for the application window and Blackmagic Desktop Video if you use SDI.
+1. Download the [Windows x64 installer for version 1.0.16](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v1.0.16). Install Microsoft Edge WebView2 Runtime for the application window and Blackmagic Desktop Video if you use SDI.
 2. Open **General setup → SRT setup**. Choose **Caller** to connect to a listener such as SRT Bridge. Choose **Listener** to accept connections directly from [fastvideo SRT sender](https://github.com/peteraellig/fastvideo-srt-sender). This setting applies to all five tiles.
 3. In caller mode, enter the listener address, port and stream ID. In single-port listener mode, assign a distinct stream ID to each tile and configure the sender with the matching ID. For incoming internet connections, follow the listener setup for UDP forwarding and firewall settings.
 4. Select the output on a receive tile and start it. The preview shows **NO SIGNAL** when an active tile loses its picture. To use OMT for the return feed, open the send tile settings and choose a discovered source under **OMT**, or enter its address manually. Select the encoding settings and start the send tile.
@@ -45,7 +45,7 @@ The executables are written to `bin`. To build the Windows installer, install In
 
 ## Licences and FFmpeg source code
 
-The Windows FFmpeg build bundled with version 1.0.14 is compiled without Fraunhofer FDK AAC.
+The Windows FFmpeg build bundled with version 1.0.16 is compiled without Fraunhofer FDK AAC.
 
 The receiver's own code is available under the [BSD Zero Clause License (0BSD)](LICENSE). The installer includes dynamically linked FFmpeg libraries under LGPLv3. The bundled [libsrt and mbedTLS licence notices](third_party/srt/) accompany the SRT runtime. OMT and other bundled components have their own [licence notices](licenses/).
 

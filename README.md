@@ -1,4 +1,4 @@
-# <img src="logo/fast_video_SRT_receiver_logo.png" width="48" alt=""> fastvideo SRT Receiver 1.0.14 - new with tally, talkback and PTZ ViscaIP over NDI
+# <img src="logo/fast_video_SRT_receiver_logo.png" width="48" alt=""> fastvideo SRT Receiver 1.0.16 - new with tally, talkback and PTZ ViscaIP over NDI
 
 Receiver brings up to four SRT feeds into the control room and can send one return feed to the venue.
 
@@ -6,15 +6,16 @@ Visit the [fastvideo SRT website](https://fastvideo.ch/srt.html) for a closer lo
 
 **Manuals** · [Tally](https://fastvideo.ch/srt-tally.html) · [Talkback](https://fastvideo.ch/srt-talkback.html) · [PTZ](https://fastvideo.ch/srt-ptz.html)
 
-**[Download Receiver 1.0.14 for Windows](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v1.0.14)**
+**[Download Receiver 1.0.16 for Windows](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v1.0.16)**
 
 **fastvideo SRT** · [Sender](https://github.com/peteraellig/fastvideo-srt-sender) · [Bridge](https://github.com/peteraellig/srt-bridge/releases/latest) · [Receiver](https://github.com/peteraellig/fastvideo-srt-receiver)
 
-## Changelog · 1.0.14 · 26 December 2026
+## Changelog · 1.0.16 · 27 December 2026
 
-- Fixed a blank window on startup. You can now reopen the window without interrupting active streams, even if the interface needs to restart.
-- Fixed audio drift and stream interruptions caused by jumps in the source clock.
-- General setup now opens each control in its own window. Tally, talkback and remote control can be switched on individually.
+- Receiver checks for updates at startup and daily. Choose **Install** to download and verify the installer. You can turn off the startup prompt under **Updates**.
+- Windows stays awake while Receiver is running. The display can still turn off.
+- The return output is now labelled **Return to Sender**. Its help explains how to route it through a free Bridge channel.
+- Error counters reset after a minute without new errors. Details remain in the log.
 
 [Full changelog](CHANGELOG.md) · [All releases](https://github.com/peteraellig/fastvideo-srt-receiver/releases)
 
@@ -43,7 +44,7 @@ Two UHD channels were tested at up to 60p through the full **Sender → Bridge �
 
 ## Connect your first stream
 
-1. Download the [Windows x64 installer for version 1.0.14](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v1.0.14). Install Microsoft Edge WebView2 Runtime for the application window and Blackmagic Desktop Video if you use SDI.
+1. Download the [Windows x64 installer for version 1.0.16](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v1.0.16). Install Microsoft Edge WebView2 Runtime for the application window and Blackmagic Desktop Video if you use SDI.
 2. Open **General setup → SRT setup**. Choose **Caller** to connect to a listener such as SRT Bridge. Choose **Listener** to accept connections directly from [fastvideo SRT sender](https://github.com/peteraellig/fastvideo-srt-sender). This setting applies to all five tiles.
 3. In caller mode, enter the listener address, port and stream ID. In single-port listener mode, assign a distinct stream ID to each tile and configure the sender with the matching ID. For incoming internet connections, follow the listener setup for UDP forwarding and firewall settings.
 4. Select the output on a receive tile and start it. The preview shows **NO SIGNAL** when an active tile loses its picture. To use OMT for the return feed, open the send tile settings and choose a discovered source under **OMT**, or enter its address manually. Select the encoding settings and start the send tile.
@@ -65,7 +66,7 @@ The executables are written to `bin`. To build the Windows installer, install In
 
 ## Licences and FFmpeg source code
 
-The Windows FFmpeg build bundled with version 1.0.14 is compiled without Fraunhofer FDK AAC.
+The Windows FFmpeg build bundled with version 1.0.16 is compiled without Fraunhofer FDK AAC.
 
 The receiver's own code is available under the [BSD Zero Clause License (0BSD)](LICENSE). The installer includes dynamically linked FFmpeg libraries under LGPLv3. The bundled [libsrt and mbedTLS licence notices](third_party/srt/) accompany the SRT runtime. OMT and other bundled components have their own [licence notices](licenses/).
 

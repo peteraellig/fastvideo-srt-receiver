@@ -15,7 +15,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 syst
 .titleLogo { height: 34px; width: auto; display: block; }
 .topLeft { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .probe { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.topRight { text-align: right; white-space: nowrap; overflow: hidden; }
+.topRight { display: flex; justify-content: flex-end; align-items: center; gap: 14px; text-align: right; white-space: nowrap; overflow: hidden; }
 .credit { font-size: 12px; color: var(--dim); margin-bottom: 2px; }
 #clock { font: 600 17px/1.1 ui-monospace, Consolas, monospace; color: #fff; white-space: pre; }
 main { padding: 10px 14px 24px; }
@@ -49,6 +49,7 @@ table.nets { width: 100%; border-collapse: collapse; font-size: 11px; margin-top
 .tileHead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .title { flex: 1; min-width: 0; }
 .title h2, .title .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title h2 small { font-size: 11px; font-weight: 400; color: var(--dim); }
 .title .sub { font-size: 11px; color: var(--dim); min-height: 15px; }
 /* A tile with a connection is green, as in the SRT Bridge. The badge still says in words what is going on. */
 .tile.live { background: #15392c; border-color: #2e9d70; }

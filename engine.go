@@ -35,6 +35,7 @@ type Engine struct {
 	encoder    [sendTiles]string                       // encoder the tile uses
 	recv       [4]*Receiver
 	recvMedia  [4]*mediaProcess
+	recvQuiet  [4]recvQuiet // under mu
 	recvSig    [4]string // arguments each receive process was started with
 	recvErr    [4]string
 	sys        *sysMonitor
@@ -194,7 +195,7 @@ func (e *Engine) outputConflict(i int) string {
 		port := strings.TrimPrefix(r.Output, "sdi:")
 		for _, t := range e.cfg.Tiles {
 			if t.On && t.Source == r.Output {
-				return "SDI " + port + " is the input of the send tile; choose another output port"
+				return "SDI " + port + " is the input of Return to Sender; choose another output port"
 			}
 		}
 		for k := 0; k < i; k++ {
@@ -430,7 +431,7 @@ func (e *Engine) listenClash(self, mode string, port int) error {
 	}
 	for k, o := range e.cfg.Tiles {
 		if fmt.Sprintf("t%d", k+1) != self && o.Port == port {
-			return fmt.Errorf("the send tile already listens on port %d", port)
+			return fmt.Errorf("Return to Sender already listens on port %d", port)
 		}
 	}
 	return nil
@@ -564,6 +565,25 @@ type RecvState struct {
 	SRT     *RecvStats     `json:"srt"`
 	Media   any            `json:"media"` // status of the decoder process (signal, size, decoder ...)
 	Preview bool           `json:"preview"`
+	// what the tile shows: back to 0 after a minute without a new one (quietCount); the counters in SRT and Media go on
+	ShownErrors uint64 `json:"shown_errors"`
+	ShownDrops  uint64 `json:"shown_drops"`
+}
+
+// recvQuiet holds what a receiving tile shows as "Decode errors" and "SRT drops".
+type recvQuiet struct{ errors, drops quietCount }
+
+func (q *recvQuiet) show(rs *RecvState, media json.RawMessage, tile int) {
+	now := time.Now()
+	var m struct {
+		Errors uint64 `json:"errors"`
+	}
+	if media != nil && json.Unmarshal(media, &m) == nil {
+		rs.ShownErrors = q.errors.shown(m.Errors, now, "decode errors", tile)
+	}
+	if rs.SRT != nil {
+		rs.ShownDrops = q.drops.shown(rs.SRT.Drops, now, "SRT drops", tile)
+	}
 }
 
 // resetNetDrops: the double click on "Net drops" of a send tile.
@@ -647,6 +667,7 @@ func (e *Engine) state() State {
 			} else if merr != "" && rs.Error == "" {
 				rs.Error = merr
 			}
+			e.recvQuiet[i].show(&rs, raw, i)
 		}
 		st.Recv = append(st.Recv, rs)
 	}

@@ -104,7 +104,7 @@ func readProduction(path string) (Production, error) {
 	for i := range p.Tiles {
 		p.Tiles[i].On = false
 		if err := p.Tiles[i].validate(); err != nil {
-			return p, fmt.Errorf("send tile: %w", err)
+			return p, fmt.Errorf("Return to Sender: %w", err)
 		}
 	}
 	for i := range p.Receivers {

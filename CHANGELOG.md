@@ -1,5 +1,14 @@
 # fastvideo SRT Receiver changelog
 
+## 1.0.16 · 27 December 2026
+
+This Windows release adds update notifications and fixes issues found during macOS testing.
+
+- Receiver checks for updates at startup and daily. Choose **Install** to download and verify the installer. You can turn off the startup prompt under **Updates**.
+- Windows stays awake while Receiver is running. The display can still turn off.
+- The return output is now labelled **Return to Sender**. Its help explains how to route it through a free Bridge channel.
+- Error counters reset after a minute without new errors. Details remain in the log.
+
 ## 1.0.14 · 26 December 2026
 
 - Fixed a blank window on startup. You can now reopen the window without interrupting active streams, even if the interface needs to restart.

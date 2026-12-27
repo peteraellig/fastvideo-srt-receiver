@@ -1,8 +1,8 @@
-<!-- Help text, loaded into the Help window of the interface. No pictures yet (the streamer has web\help\*.png). -->
+<!-- Help text, loaded into the Help window of the interface. No pictures yet (the sender has web\help\*.png). -->
 <nav class="toc">
   <button type="button" data-help="h-over">Overview</button>
   <button type="button" data-help="h-recv">Receive tiles</button>
-  <button type="button" data-help="h-send">Send tile</button>
+  <button type="button" data-help="h-send">Return to Sender</button>
   <button type="button" data-help="h-settings">Settings</button>
   <button type="button" data-help="h-listen">Listener · port forwarding</button>
   <button type="button" data-help="h-general">General setup</button>
@@ -11,9 +11,9 @@
 
 <section id="h-over">
   <h3>What the program does</h3>
-  <p><b>fastvideo SRT receiver</b> is the counterpart of <b>fastvideo SRT streamer</b>: it receives up to <b>four SRT streams</b> and sends <b>one</b> back (for example a return feed to the location).</p>
+  <p><b>fastvideo SRT receiver</b> is the counterpart of <b>fastvideo SRT sender</b>: it receives up to <b>four SRT streams</b> and sends <b>one</b> back (for example a return feed to the location).</p>
   <ul>
-    <li><b>The receiver is a caller or a listener</b>, one mode for all five tiles (General setup, box SRT <b>⚙</b>). As <b>caller</b> every tile calls a listener (for example SRT Bridge) by address, port and stream ID. As <b>listener</b> the tiles wait for their callers, for example fastvideo SRT streamer calling this PC directly, without SRT Bridge: normally all on <b>one port</b>, told apart by the stream ID as in SRT Bridge (see Listener · port forwarding).</li>
+    <li><b>The receiver is a caller or a listener</b>, one mode for all five tiles (General setup, box SRT <b>⚙</b>). As <b>caller</b> every tile calls a listener (for example SRT Bridge) by address, port and stream ID. As <b>listener</b> the tiles wait for their callers, for example fastvideo SRT sender calling this PC directly, without SRT Bridge: normally all on <b>one port</b>, told apart by the stream ID as in SRT Bridge (see Listener · port forwarding).</li>
     <li><b>Receiving:</b> H.264 or H.265 in MPEG-TS, decoded by NVIDIA, Direct3D 11, Intel Quick Sync or software. Picture and sound go to an SDI output, to OMT or NDI, or are only shown in the preview.</li>
     <li><b>Sending:</b> one SDI input (or a test signal) as H.264 or H.265 with CBR, encoded by NVIDIA, Intel Quick Sync or software, with AAC sound from one stereo pair up to 16 channels.</li>
     <li>Every receive tile has its own process. Starting, stopping or changing one tile does not interrupt the others.</li>
@@ -28,21 +28,29 @@
     <dt>Mbit/s</dt><dd>data rate on the network, including SRT headers and retransmissions.</dd>
     <dt>RTT ms</dt><dd>round trip time to the listener. Marked when it is more than a quarter of the SRT latency.</dd>
     <dt>Decoded fps</dt><dd>pictures per second coming out of the decoder.</dd>
-    <dt>Decode errors</dt><dd>damaged data the decoder reported, usually after packets were lost.</dd>
+    <dt>Decode errors</dt><dd>damaged data the decoder reported, usually after packets were lost. The count goes back to 0 after 1 minute without a new one; the log keeps what was cleared.</dd>
     <dt>Overload</dt><dd>this computer could not keep up with the stream: data lost before the decoder (gives picture errors until the next key frame) and pictures the SDI/OMT output skipped. "none" is the normal value.</dd>
-    <dt>SRT drops</dt><dd>packets SRT gave up because they came too late. Raise the latency if this number grows.</dd>
+    <dt>SRT drops</dt><dd>packets SRT gave up because they came too late. Raise the latency if this number grows. The count goes back to 0 after 1 minute without a new one; the log keeps what was cleared.</dd>
     <dt>Levels</dt><dd>received sound: one bar per channel that arrives (all tracks in a row, e.g. 4 stereo tracks = channels 1–8), peak in the last second from −60 to 0 dBFS, red from −3 dBFS. "no sound": connected, but the stream carries no sound.</dd>
     <dt>Output</dt><dd>where the picture goes and how the output is doing. For SDI: late, dropped, repeated and black pictures, silent samples and resyncs since the output started.</dd>
   </dl>
-  <p>An SDI port can be the output of one receiver only, and not while the send tile captures it. Two receivers sending OMT (or NDI) need different names.</p>
+  <p>An SDI port can be the output of one receiver only, and not while the tile Return to Sender captures it. Two receivers sending OMT (or NDI) need different names.</p>
 </section>
 
 <section id="h-send">
-  <h3>Send tile (bottom left)</h3>
+  <h3>Return to Sender (bottom left)</h3>
+  <p>This tile is an <b>output</b>: it sends one picture back to the location, for example the program of the vision mixer, so that the people at the cameras see what is on air. The receiver itself does not need it. If nobody watches the return, leave the tile off: that saves an encoder and the bandwidth. Tally, talkback and camera control use the data channel and work without it.</p>
+  <p><b>The way:</b> vMix or another source (OMT, NDI, SDI) &rarr; this tile &rarr; SRT Bridge &rarr; tile <b>Receive</b> in fastvideo SRT sender.</p>
+  <ol>
+    <li><b>SRT Bridge:</b> take a <b>free signal</b>, one that no camera uses, and give it a stream ID, for example <code>return1</code>. With the stream ID of a camera the tile is turned away, because that signal has its sender already.</li>
+    <li><b>Here</b> (<b>⚙</b>): choose the input, enter address and port of the bridge and this stream ID, then Start.</li>
+    <li><b>fastvideo SRT sender,</b> tile Receive: enter what the bridge shows under <b>Links</b> of this signal. With <code>return1*forward</code> the forward output of the signal must have an input in the matrix.</li>
+  </ol>
+  <p>Without SRT Bridge (this receiver as listener) the sender calls this tile directly, see Listener &middot; port forwarding.</p>
   <dl>
     <dt>Label</dt><dd>■ Off · ◌ Starting · ◌ Calling… · ● Sending · ● Connected · no input (connected, but no SDI signal) · ! Error.</dd>
     <dt>ms of 20</dt><dd>time to encode one picture against the time one picture lasts (20 ms at 50 pictures per second).</dd>
-    <dt>Encoder drops</dt><dd>pictures this PC did not encode in time. Drops right after the start are shown as "Start drops" and set back to 0 after 5 seconds without a new one.</dd>
+    <dt>Encoder drops</dt><dd>pictures this PC did not encode in time. Drops right after the start are shown as "Start drops" and set back to 0 after 5 seconds without a new one, later drops after 1 minute without a new one.</dd>
     <dt>Net drops</dt><dd>data given up by SRT or by the full send queue. Double-click to set it back to 0; it also goes back by itself after one minute without a new one.</dd>
     <dt>Levels</dt><dd>sound at the input, one bar per channel. Framed: the channels this tile sends.</dd>
   </dl>
@@ -54,9 +62,9 @@
     <dt>Decoder</dt><dd>Auto tries NVIDIA, Intel, Direct3D 11 and software in this order, as far as the start check found them. If a decoder does not deliver pictures, the next one is taken.</dd>
     <dt>Output</dt><dd>No output (preview only), an SDI output port, or OMT or NDI under the given name (either OMT or NDI).</dd>
     <dt>Audio to the output</dt><dd>All received channels, one stereo group (1&ndash;8, channels 1+2 &hellip; 15+16) or one channel (1&ndash;16) on both sides. The level bars always show every received channel; the ones going to the output are framed.</dd>
-    <dt>Input, codec, encoder</dt><dd>send tile only: an OMT or NDI source (e.g. a vMix output; the list is searched anew each time the window opens, «address typed in …» for a source the search does not see), an SDI port or a test signal; H.264 or H.265, encoder. Only encoders that kept CBR in the start check can be used.</dd>
+    <dt>Input, codec, encoder</dt><dd>Return to Sender only: an OMT or NDI source (e.g. a vMix output; the list is searched anew each time the window opens, «address typed in …» for a source the search does not see), an SDI port or a test signal; H.264 or H.265, encoder. Only encoders that kept CBR in the start check can be used.</dd>
     <dt>CBR</dt><dd>constant stream, also with a black or still picture (the stream is filled up). Off: variable bitrate up to the given value.</dd>
-    <dt>Key pictures</dt><dd>Send tile only (the way back). A receiver can only start a picture at a key picture. Which choice:<ul><li><b>On request</b> (standard) · only fastvideo programs receive (receiver, sender), directly or through SRT Bridge: no periodic key picture, so the picture neither pumps nor jolts and no large picture holds the stream back. A key picture comes when the encoder starts, when a receiver connects, and when a fastvideo program asks for one because data went missing; it has a clean picture again within a fraction of a second. SRT Bridge (0.6.0 and later) passes the requests on, at most one every 2 s per signal.</li><li><b>Key picture every 2 s · 1 s buffer</b> · vMix, OBS, other devices, and many receivers on the same signal: they never ask, so after a loss they need up to 2 s. The key picture hardly shows. On a line that only just carries the bitrate a key picture can take up to 1 s to arrive (SRT latency at least 1000 ms there).</li><li><b>Key picture every second · 1 s buffer</b> · as every 2 s, recovers faster; at the same bitrate the picture is a little less sharp.</li><li><b>Intra refresh</b> · lowest latency: every picture renews a stripe instead of sending a whole key picture. At 4K the stripe can be seen wandering down the picture.</li></ul>Rule of thumb: only fastvideo programs receive → On request; anything else, or many receivers → every 2 s. Settings with the earlier choices «Intra refresh · key picture every 10 s» and «Every second · 0.1 s buffer» become every 2 s.</dd>
+    <dt>Key pictures</dt><dd>Return to Sender only. A receiver can only start a picture at a key picture. Which choice:<ul><li><b>On request</b> (standard) · only fastvideo programs receive (receiver, sender), directly or through SRT Bridge: no periodic key picture, so the picture neither pumps nor jolts and no large picture holds the stream back. A key picture comes when the encoder starts, when a receiver connects, and when a fastvideo program asks for one because data went missing; it has a clean picture again within a fraction of a second. SRT Bridge (0.6.0 and later) passes the requests on, at most one every 2 s per signal.</li><li><b>Key picture every 2 s · 1 s buffer</b> · vMix, OBS, other devices, and many receivers on the same signal: they never ask, so after a loss they need up to 2 s. The key picture hardly shows. On a line that only just carries the bitrate a key picture can take up to 1 s to arrive (SRT latency at least 1000 ms there).</li><li><b>Key picture every second · 1 s buffer</b> · as every 2 s, recovers faster; at the same bitrate the picture is a little less sharp.</li><li><b>Intra refresh</b> · lowest latency: every picture renews a stripe instead of sending a whole key picture. At 4K the stripe can be seen wandering down the picture.</li></ul>Rule of thumb: only fastvideo programs receive → On request; anything else, or many receivers → every 2 s. Settings with the earlier choices «Intra refresh · key picture every 10 s» and «Every second · 0.1 s buffer» become every 2 s.</dd>
     <dt>SRT</dt><dd>as caller: address, port and stream ID of the listener; as listener on one port for all (mux): the stream ID, which every tile needs and which must differ from the others, and the latency (the port comes from SRT setup); as listener with a port per tile: the UDP port and the stream ID it accepts (empty = any). Passphrase (10 to 79 characters or empty) in all modes. "Use default" takes address, port, latency and passphrase from SRT setup.</dd>
   </dl>
 </section>
@@ -65,8 +73,8 @@
   <h3>Listener: direct connection and port forwarding</h3>
   <p>In <b>SRT setup</b> choose <b>Listener</b>, then how the tiles share ports:</p>
   <ul>
-    <li><b>One port for all (mux)</b>, the standard, as in SRT Bridge: all five tiles wait on one UDP port (for example 9001). The caller's <b>stream ID</b> chooses the tile, for example <code>recv1</code>&ndash;<code>recv4</code> for the receivers and <code>return1</code> for the send tile. Every tile needs its own stream ID; saving refuses an empty or a double one. A call with an unknown stream ID is turned away. Every tile has its own latency; SRT takes the higher one of both sides, so a caller can still ask for more. While connected the tile shows the latency in use. One forwarding in the router, one port in the firewall.</li>
-    <li><b>A port per tile</b>: receivers 1&ndash;4 on first port + 0&hellip;3, the send tile on first port + 4 (for example 9001&ndash;9005). The stream ID may stay empty (any caller is taken); if it is set, only a caller with exactly this stream ID gets in. Five forwardings.</li>
+    <li><b>One port for all (mux)</b>, the standard, as in SRT Bridge: all five tiles wait on one UDP port (for example 9001). The caller's <b>stream ID</b> chooses the tile, for example <code>recv1</code>&ndash;<code>recv4</code> for the receivers and <code>return1</code> for Return to Sender. Every tile needs its own stream ID; saving refuses an empty or a double one. A call with an unknown stream ID is turned away. Every tile has its own latency; SRT takes the higher one of both sides, so a caller can still ask for more. While connected the tile shows the latency in use. One forwarding in the router, one port in the firewall.</li>
+    <li><b>A port per tile</b>: receivers 1&ndash;4 on first port + 0&hellip;3, Return to Sender on first port + 4 (for example 9001&ndash;9005). The stream ID may stay empty (any caller is taken); if it is set, only a caller with exactly this stream ID gets in. Five forwardings.</li>
   </ul>
   <p>In both cases a tile takes one caller at a time; further callers are turned away. With a passphrase, both sides need the same; the key length (AES-128/192/256) is set by the caller.</p>
   <p>The SRT setup window is laid out as in SRT Bridge, with two cards:</p>
@@ -95,7 +103,7 @@
   </ul>
   <h3>General setup</h3>
   <dl>
-    <dt>Productions</dt><dd>a production holds all four receivers, the send tile, the SRT mode and defaults and the preview rate, as a file in the folder "productions". The public and local address belong to the location and are not part of it. Loading one stops all streams; press Start when ready. ● marks the loaded one, <b>Save</b> stores into it. <b>New</b> puts the current setup into the list under a new name. <b>Import …</b> copies a file from anywhere into the list, <b>Save as …</b> writes one somewhere else, for example on a USB stick.</dd>
+    <dt>Productions</dt><dd>a production holds all four receivers, Return to Sender, the SRT mode and defaults and the preview rate, as a file in the folder "productions". The public and local address belong to the location and are not part of it. Loading one stops all streams; press Start when ready. ● marks the loaded one, <b>Save</b> stores into it. <b>New</b> puts the current setup into the list under a new name. <b>Import …</b> copies a file from anywhere into the list, <b>Save as …</b> writes one somewhere else, for example on a USB stick.</dd>
     <dt>SRT</dt><dd>shows the mode, where the tiles call or wait, the public address and the Windows Firewall as a lamp. <b>⚙</b> opens the window with the cards SRT and Internet access. Changing the mode restarts running tiles and sets every tile's port (caller: the default port, listener: first port + tile number).
       There, <b>Apply defaults to all tiles</b> gives all five tiles address or listener port, latency and passphrase from SRT setup; names, stream IDs, inputs and outputs stay.</dd>
     <dt>Data channel</dt><dd>the connection to the studio through SRT Bridge, for tally, camera control and talkback. <b>⚙</b> takes the link from SRT Bridge (Setup, Data channel), the same one as in FastVideo Sender. <b>Show data</b> shows what comes and goes at this moment. Each of the three has a connection of its own; when all are off, nothing is connected and nothing is tried.</dd>
@@ -104,7 +112,8 @@
     <dt>Talkback</dt><dd>see above. The box shows the devices, <b>✕ MUTED</b> and <b>✕ listening OFF</b>.</dd>
     <dt>Remote control</dt><dd>opens a port for Stream Deck, Companion and others, for the talkback and for the tally with HTTP commands. <b>⚙</b>: port and password. Switched off, the port is closed.
       All these windows can be moved by their title and stay open while you work; closing one changes nothing.</dd>
-    <dt>Encoder check</dt><dd>which encoders of this PC can be used for the send tile, measured at every program start. <b>Show table</b> shows the values of each.</dd>
+    <dt>Encoder check</dt><dd>which encoders of this PC can be used for Return to Sender, measured at every program start. <b>Show table</b> shows the values of each.</dd>
+    <dt>Updates</dt><dd>the program looks for a new version after its start and once a day; nothing is sent except the request for a small file on fastvideo.ch. At the program start it asks once whether to install it; <b>ask at program start</b> switches this question off. The note <b>Update available</b> at the top stays until the update is installed; a click on it opens the question again. <b>Install</b> loads the setup from GitHub, checks it and starts it; Windows asks for administrator rights. Running streams go on until you agree there, then the program ends for the setup. Installing works only in the window of the program, not in a browser on another PC.</dd>
     <dt>Preview frames</dt><dd>pictures per second in the tiles. Changes at once; the streams keep running. A lower rate saves processor time, mostly in the window.</dd>
     <dt>Window</dt><dd>closes the window and opens it again in the same place, now or every day at the set time, so its browser starts fresh in operation over many days. The program and all streams keep running. At the daily time it waits while somebody is working in the window.</dd>
   </dl>
@@ -113,14 +122,14 @@
 <section id="h-tips">
   <h3>Setting up a PC</h3>
   <ul>
-    <li>Blackmagic Desktop Video for the SDI ports. The program can run next to fastvideo SRT streamer on the same PC; give each SDI port only to one of them.</li>
+    <li>Blackmagic Desktop Video for the SDI ports. The program can run next to fastvideo SRT sender on the same PC; give each SDI port only to one of them.</li>
     <li>NVIDIA cards: set "Power management mode: Prefer maximum performance" in the NVIDIA Control Panel (Global Settings).</li>
     <li>Set the Windows power plan to "High performance".</li>
   </ul>
 </section>
 <section>
   <h2>NDI</h2>
-  <p>NDI works like OMT: as an input of a send tile and as the output of a receiving tile, under its own name. Each receiving tile sends either OMT or NDI, never both. NDI compresses every picture on the processor, at 4K noticeably more than OMT; with 4K use one channel only.</p>
+  <p>NDI works like OMT: as the input of Return to Sender and as the output of a receiving tile, under its own name. Each receiving tile sends either OMT or NDI, never both. NDI compresses every picture on the processor, at 4K noticeably more than OMT; with 4K use one channel only.</p>
   <p>NDI needs the NDI Runtime or NDI Tools on this computer (<a href="https://ndi.video/tools/" target="_blank" rel="noopener">ndi.video/tools</a>). Without it the lists say &laquo;NDI runtime missing&raquo;; everything else works as before.</p>
   <p class="small">NDI&reg; is a registered trademark of Vizrt NDI AB.</p>
 </section>

@@ -103,7 +103,7 @@ func defaultOmtName(i int) string { return fmt.Sprintf("FastVideo Receiver %d", 
 func defaultConfig() Config {
 	c := Config{WebAddr: "127.0.0.1:8891", PreviewFPS: 25, DefaultPort: 9001, DefaultLatency: 120, SrtMode: "caller", ListenPorts: "mux", ListenPort: 9001, KeyLen: 16}
 	for i := range c.Tiles {
-		c.Tiles[i] = TileConfig{CBR: true, AudioKbps: 192, Name: "Return", Source: "sdi:1", Codec: "h264", Backend: "auto",
+		c.Tiles[i] = TileConfig{CBR: true, AudioKbps: 192, Name: "Return to Sender", Source: "sdi:1", Codec: "h264", Backend: "auto",
 			Resolution: 0, Kbps: 8000, Audio: 1, Port: 9001, StreamID: "return1", LatencyMs: 200}
 	}
 	for i := range c.Receivers {
@@ -394,7 +394,7 @@ func muxIDProblem(c Config) error {
 		}
 	}
 	for _, t := range c.Tiles {
-		if err := check("the send tile", strings.TrimSpace(t.StreamID)); err != nil {
+		if err := check("Return to Sender", strings.TrimSpace(t.StreamID)); err != nil {
 			return err
 		}
 	}

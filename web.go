@@ -72,6 +72,7 @@ func newWebServer(e *Engine, c *ControlRoom, t *talkRoom, cams *cameraRoom) http
 	dataHandlers(mux, c, t, cams)
 	static, _ := fs.Sub(webFiles, "web")
 	mux.Handle("GET /", http.FileServerFS(static))
+	updates.handlers(mux)
 	reopen.handlers(mux, func(w http.ResponseWriter, _ *http.Request, err error) { answer(w, err) })
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		st := e.state()

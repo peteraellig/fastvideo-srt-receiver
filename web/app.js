@@ -78,9 +78,35 @@ function soundLabel(s) { for (const [, list] of soundChoices) for (const [v, lab
 // ---- history lines (last 60 seconds) ----
 const history = {};
 function push(key, value) { const h = history[key] || (history[key] = Array(60).fill(null)); h.push(value); h.shift(); return h; }
-function polyline(values, max, cls) {
-  const pts = values.map((v, i) => v == null ? null : `${(i * 120 / 59).toFixed(1)},${(23 - Math.min(1, v / max) * 22).toFixed(1)}`).filter(Boolean);
-  return `<polyline class="${cls || ''}" points="${pts.join(' ')}"/>`;
+const points = (values, max) => values.map((v, i) => v == null ? null : `${(i * 120 / 59).toFixed(1)},${(23 - Math.min(1, v / max) * 22).toFixed(1)}`).filter(Boolean).join(' ');
+function polyline(values, max, cls) { return `<polyline class="${cls || ''}" points="${points(values, max)}"/>`; }
+
+// ---- change what is there instead of building it anew every second (1.0.15, from the macOS version) ----
+const patchBox = document.createElement('template');
+function patch(box, html) {
+  if (box.patched === html && box.firstChild) return;
+  box.patched = html;
+  patchBox.innerHTML = html;
+  patchChildren(box, patchBox.content);
+  patchBox.innerHTML = '';
+}
+function patchChildren(old, now) {
+  const a = [...old.childNodes], b = [...now.childNodes];
+  b.forEach((n, i) => {
+    const o = a[i];
+    if (!o) { old.append(n); return; }
+    if (o.nodeName !== n.nodeName) { o.replaceWith(n); return; }
+    if (n.nodeType !== 1) { if (o.data !== n.data) o.data = n.data; return; }
+    for (const x of n.attributes) if (o.getAttribute(x.name) !== x.value) o.setAttribute(x.name, x.value);
+    for (const x of [...o.attributes]) if (!n.hasAttribute(x.name)) o.removeAttribute(x.name);
+    patchChildren(o, n);
+  });
+  for (const o of a.slice(b.length)) o.remove();
+}
+// The history line of a tile: only its points change. (Not with patch: a line on its own is no SVG in a template.)
+function drawSpark(svg, values, max) {
+  if (!svg.firstElementChild) svg.innerHTML = polyline(values, max);
+  else svg.firstElementChild.setAttribute('points', points(values, max));
 }
 const sparkSvg = (lines, max) => `<svg class="spark" viewBox="0 0 120 24" preserveAspectRatio="none">${lines.map((l, i) => polyline(l, max, i ? 'second' : '')).join('')}</svg>`;
 const peak = (floor, ...lists) => Math.max(floor, ...lists.flat().filter(v => v != null));
@@ -94,30 +120,30 @@ const head = (name, detail) => `<div class="panelHead"><b>${name}</b><span title
 function renderSystem() {
   const s = state.sys;
   if (!s) return;
-  $('#pCpu').innerHTML = head('CPU', `${s.cpu_name} · ${s.threads} threads`)
+  patch($('#pCpu'), head('CPU', `${s.cpu_name} · ${s.threads} threads`)
     + `<div class="big">${num(s.cpu)} %<small>Receiver ${num(s.app_cpu, 1)} %</small></div>` + bar(s.cpu)
-    + sparkSvg([push('cpu', s.cpu), push('appcpu', s.app_cpu)], 100) + '<div class="line">solid: whole PC · dashed: Receiver · 60 s</div>';
+    + sparkSvg([push('cpu', s.cpu), push('appcpu', s.app_cpu)], 100) + '<div class="line">solid: whole PC · dashed: Receiver · 60 s</div>');
 
   // With several cards the one that does video work right now is shown, otherwise the first.
   const video = x => Math.max(x.enc, x.dec, 0);
   const g = (s.gpus || []).reduce((best, x) => !best || video(x) > video(best) + 5 ? x : best, null);
   if (!g) {
-    $('#pGpu').innerHTML = head('GPU', '') + '<div class="big">–</div><div class="line">no graphics card values</div>';
+    patch($('#pGpu'), head('GPU', '') + '<div class="big">–</div><div class="line">no graphics card values</div>');
   } else {
     const vram = g.mem_total_mb > 0 ? 100 * g.mem_used_mb / g.mem_total_mb : -1;
     const win = g.source === 'windows';
     const foot = win ? (g.vendor === 0x8086 ? 'Windows counters · Intel counts Quick Sync mostly under video decode' : 'Windows counters')
       : `${g.temp >= 0 ? `${num(g.temp)} °C` : ''}${g.power_w >= 0 ? ` · ${num(g.power_w)} W` : ''}`;
-    $('#pGpu').innerHTML = head('GPU', g.name + (s.gpus.length > 1 ? ` (+${s.gpus.length - 1})` : ''))
+    patch($('#pGpu'), head('GPU', g.name + (s.gpus.length > 1 ? ` (+${s.gpus.length - 1})` : ''))
       + meter('3D', g.util) + meter(win ? 'V. enc' : 'Encoder', g.enc) + meter(win ? 'V. dec' : 'Decoder', g.dec) + (win ? meter('Copy', g.copy) : '') + meter('VRAM', vram)
       + sparkSvg([push('genc', Math.max(0, g.enc)), push('gdec', Math.max(0, g.dec))], 100)
-      + `<div class="line" title="${esc(foot)}">${esc(foot)}</div>`;
+      + `<div class="line" title="${esc(foot)}">${esc(foot)}</div>`);
   }
 
   const mem = s.mem_total ? 100 * s.mem_used / s.mem_total : 0;
-  $('#pMem').innerHTML = head('RAM', `${gib(s.mem_total)} GB`)
+  patch($('#pMem'), head('RAM', `${gib(s.mem_total)} GB`)
     + `<div class="big">${gib(s.mem_used)} GB<small>${num(mem)} %</small></div>` + bar(mem)
-    + sparkSvg([push('mem', mem)], 100) + `<div class="line">Receiver ${num(s.app_mem / 2 ** 20)} MB (incl. media and window)</div>`;
+    + sparkSvg([push('mem', mem)], 100) + `<div class="line">Receiver ${num(s.app_mem / 2 ** 20)} MB (incl. media and window)</div>`);
 
   const sending = state.tiles.filter(t => t.config.on && t.srt?.state === 'connected');
   const srtOut = sending.reduce((a, t) => a + t.srt.mbps, 0);
@@ -132,9 +158,9 @@ function renderSystem() {
     return `<tr><td title="${esc(n.adapter)}">${esc(n.name)}</td><td>${n.link_mbps >= 1000 ? `${num(n.link_mbps / 1000, n.link_mbps % 1000 ? 1 : 0)} G` : `${num(n.link_mbps)} M`}</td>`
       + `<td>${num(n.out_mbps, 1)}</td><td>${num(n.in_mbps, 1)}</td><td>${num(load, load < 10 ? 1 : 0)} %</td><td>${n.errors || n.discards ? '▲ ' : ''}${num(n.errors)} / ${num(n.discards)}</td></tr>`;
   }).join('');
-  $('#pNet').innerHTML = head('Network', `SRT in ${num(srtIn, 1)} Mbit/s (${receiving.length}) · SRT out ${num(srtOut, 1)} Mbit/s`)
+  patch($('#pNet'), head('Network', `SRT in ${num(srtIn, 1)} Mbit/s (${receiving.length}) · SRT out ${num(srtOut, 1)} Mbit/s`)
     + `<table class="nets"><tr><th>Adapter</th><th>Link</th><th>↑ Mbit/s</th><th>↓ Mbit/s</th><th>Load</th><th>Err / disc</th></tr>${rows || '<tr><td colspan="6">no physical adapter is up</td></tr>'}</table>`
-    + sparkSvg([out, inn], max) + `<div class="line">solid: up · dashed: down · 60 s · top ${num(max, 1)} Mbit/s · errors since program start</div>`;
+    + sparkSvg([out, inn], max) + `<div class="line">solid: up · dashed: down · 60 s · top ${num(max, 1)} Mbit/s · errors since program start</div>`);
 }
 
 // ---- shared tile pieces ----
@@ -257,10 +283,15 @@ function latencyText(set, s) {
   const used = s && s.state === 'connected' ? s.latency_ms : 0;
   return used && used !== set ? `${num(used)} ms (set ${num(set)})` : `${num(set)} ms`;
 }
+// The tile bottom left is an output, no fifth input: it always says so. A name of one's own stands behind it.
+const ownName = n => ['', 'Return', 'Send', 'Return to Sender'].includes((n || '').trim()) ? '' : n.trim();
+const returnName = c => 'Return to Sender' + (ownName(c.name) ? ` · ${ownName(c.name)}` : '');
 function renderTile(i) {
   const t = state.tiles[i], c = t.config, box = tiles[i];
   const inp = t.input, m = t.media, s = t.srt, live = s && s.state === 'connected';
-  $('h2', box).textContent = c.name || 'Send';
+  const hint = isListener() ? '' : '(use a free bridge channel)';
+  patch($('h2', box), esc(returnName(c)) + (hint ? ` <small>${hint}</small>` : ''));
+  $('h2', box).title = `${returnName(c)} ${hint}`.trim();
   box.classList.toggle('live', c.on && !!live);
   $('.sub', box).textContent = `${sourceLabel(c.source)} → ${linkText(c)}`;
   const [cls, text] = badge(t);
@@ -280,7 +311,7 @@ function renderTile(i) {
   ]);
   const hist = push('tile' + i, c.on ? (live ? s.mbps : 0) : null);
   const nominal = (c.kbps * 1.12 + soundTracks(c.sound) * c.akbps * 1.2) / 1000; // transport rate the muxer fills up to
-  $('.spark', box).innerHTML = polyline(hist, peak(nominal * 1.3, hist));
+  drawSpark($('.spark', box), hist, peak(nominal * 1.3, hist));
 
   drawSendLevels(i);
   const res = c.resolution ? `${c.resolution}p` : 'as input';
@@ -415,11 +446,11 @@ function renderReceiver(i) {
     ['Mbit/s', live ? num(s.mbps, 2) : '–'],
     ['RTT ms', live ? num(s.rtt_ms, s.rtt_ms < 10 ? 1 : 0) : '–', live && s.rtt_ms * 4 > (s.latency_ms || r.latency) ? 'warn' : ''],
     ['Decoded fps', m && m.signal ? num(m.fps, 1) : '–'],
-    ['Decode errors', m ? num(m.errors) : '–', m && m.errors ? 'warn' : ''],
-    ['SRT drops', s ? num(s.drops) : '–', s && s.drops ? 'high' : ''],
+    ['Decode errors', m ? num(v.shown_errors) : '–', m && v.shown_errors ? 'warn' : ''],
+    ['SRT drops', s ? num(v.shown_drops) : '–', s && v.shown_drops ? 'high' : ''],
   ]);
   const hist = push('recv' + i, v.on ? (live ? s.mbps : 0) : null);
-  $('.spark', box).innerHTML = polyline(hist, peak(1, hist) * 1.3);
+  drawSpark($('.spark', box), hist, peak(1, hist) * 1.3);
   drawRecvLevels(i);
   setFacts($('.facts', box), [
     ['Picture', m && m.signal ? `${codecName(m.codec)} ${format(m)}` : '–'],
@@ -561,7 +592,7 @@ function openDialog(recv, i) {
     f.rname.value = c.name; f.output.value = c.output; f.decoder.value = c.decoder || 'auto'; f.omt_name.value = c.omt_name || ''; f.rsound.value = c.sound || 'all';
   } else {
     c = state.tiles[i].config; hasPass = state.has_passphrase[i];
-    $('#dlgTitle').textContent = 'Send';
+    $('#dlgTitle').textContent = 'Return to Sender';
     omtSearching = true;
     fillSources($('#srcSelect'), true);
     if (![...f.source.options].some(o => o.value === c.source)) f.source.appendChild(new Option(sourceLabel(c.source) + ' (not found)', c.source));
@@ -737,7 +768,7 @@ function portsText(ports) {
 // All five tiles: name, host, port, stream ID, passphrase stored.
 function tileRows() {
   const rows = state.recv.map((r, k) => ({ name: r.config.name || `Receive ${k + 1}`, kind: 'receives', host: r.config.host, port: r.config.port, id: r.config.streamid, pass: r.has_passphrase }));
-  state.tiles.forEach((t, k) => rows.push({ name: t.config.name || 'Send', kind: 'sends', host: t.config.host, port: t.config.port, id: t.config.streamid, pass: state.has_passphrase[k] }));
+  state.tiles.forEach((t, k) => rows.push({ name: returnName(t.config), kind: 'sends', host: t.config.host, port: t.config.port, id: t.config.streamid, pass: state.has_passphrase[k] }));
   if (isMux()) for (const r of rows) r.port = state.srt.listen_port;
   return rows;
 }
@@ -807,7 +838,7 @@ function renderSrtDialog() {
   $('#setHelp').textContent = !listen
     ? 'Every tile calls the listener above; its stream ID tells SRT Bridge which signal it is. "Use default" in a tile and "Apply defaults to all tiles" take address, port, latency and passphrase over. The key length must match the listener when it insists on one.'
     : mux ? `All five tiles wait on UDP ${first}. Every tile needs its own stream ID (tile settings): the caller's stream ID chooses the tile, an unknown one is turned away. One caller per tile. A new mode or port reconnects every tile; the firewall rule and the port forwarding must cover this port.`
-    : `Receive 1 to 4 wait on UDP ${first}–${first + 3}, the send tile on ${first + 4}, one port each. No stream ID needed: whoever calls a port reaches that tile. One caller per tile. A new mode or port reconnects every tile; the firewall rule and the port forwarding must cover all these ports.`;
+    : `Receive 1 to 4 wait on UDP ${first}–${first + 3}, Return to Sender on ${first + 4}, one port each. No stream ID needed: whoever calls a port reaches that tile. One caller per tile. A new mode or port reconnects every tile; the firewall rule and the port forwarding must cover all these ports.`;
 
   // what each caller enters, from the saved setup
   const saved = s.mode === 'listener', host = s.active_public || 'public address';
@@ -832,11 +863,11 @@ function renderSrtDialog() {
   $('#fwHelp').textContent = `Opens UDP ${range} for incoming calls, only for this program ("fastvideo SRT receiver (SRT listener)"). Windows asks for confirmation as administrator. After a new port, set the rule again. Other firewall programs (e.g. GlassWire) must allow fastvideo-receiver.exe themselves.`;
   $('#fwdPort').textContent = 'UDP ' + range;
   $('#fwdHost').textContent = `${s.forward_to || 'its local address'}, ${count > 1 ? 'same ports' : 'same port'} ${range}`;
-  $('#fwdHelp').textContent = (count > 1 ? `All ${count} ports are needed, as a range: the port a streamer calls says which tile it means.` : 'One port is enough: every tile uses it, the stream ID tells them apart.')
+  $('#fwdHelp').textContent = (count > 1 ? `All ${count} ports are needed, as a range: the port a sender calls says which tile it means.` : 'One port is enough: every tile uses it, the stream ID tells them apart.')
     + ' Give this PC a fixed address in the router (DHCP reservation). Mobile and some fibre connections have no public IPv4 of their own (CGNAT): there use SRT Bridge on a reachable server, with this receiver as caller.';
   setField($('#pubIP'), s.public_ip);
   $('#ipHint').textContent = (s.active_public ? `Active: ${s.active_public}` + (s.public_ip ? ' (saved).' : ' (detected at start).') : s.public_error ? `▲ ${s.public_error}.` : 'Detecting…')
-    + ' The streamer calls this address. Empty = asked at every program start; after moving to another location: Detect and Save again.';
+    + ' The sender calls this address. Empty = asked at every program start; after moving to another location: Detect and Save again.';
   renderV6(range, rows);
 }
 
