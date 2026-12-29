@@ -17,10 +17,20 @@
     <li><b>General setup, Data channel ⚙</b>: paste the link from SRT Bridge (Setup, Data channel). The sender in the studio gets the same link.</li>
     <li><b>Tally ⚙, Mixer</b>: choose where the red light comes from: vMix, ATEM, TSL UMD 5.0, or HTTP commands from Companion, OBS and others.</li>
     <li><b>Tally matrix</b>: click which inputs of the mixer show which camera. A camera can have several inputs, for example a picture-in-picture as well.</li>
-    <li>Tick <b>active</b> in the box Tally.</li>
+    <li>Tick <b>Sender</b> in the box Tally.</li>
   </ol>
+  <h4>ETH boxes and phones, without a computer in the studio</h4>
+  <p>Tick <b>ETH box, phone</b> in the box Tally. The receiver then also calls the tally server tally.fastvideo.ch by itself (TCP 443, outgoing only). SRT Bridge is not needed for this, and both ways can be on together.</p>
+  <ul>
+    <li><b>Phone</b>: scan the QR code in the window Tally and choose the camera. Nothing has to be installed.</li>
+    <li><b>ETH box</b>: it brings the tally to the tally displays by radio, and to its outputs: 1 to 4 PROGRAM, 5 to 8 PREVIEW of camera 1 to 4. Set up the box and its displays once by USB with FastVideo Tally, then enter its code here, or click <b>Take over from FastVideo Tally</b>.</li>
+    <li><b>in use</b>: one box and one phone number belong to one control room at a time. Close FastVideo Tally when the receiver takes over.</li>
+    <li>If the internet or the tally server fails, the displays of the ETH box go dark after 3 seconds. The tally at the sender goes on.</li>
+  </ul>
+  <h4>Digital inputs as mixer</h4>
+  <p>For mixers that only have tally contacts: an ETH box on USB at this computer reads them. Inputs 1 to 4 are PROGRAM, 5 to 8 PREVIEW of camera 1 to 4. Close FastVideo Tally, only one program can read the box.</p>
   <p><b>PROGRAM</b> is red, <b>PREVIEW</b> is green with a dashed edge; the word is always written there too. If the mixer is gone, the tiles say NO MIXER and the studio is told so.</p>
-  <p><b>Switched off</b> (active without a tick), neither the mixer nor SRT Bridge is called, and the lamps in the studio go out. Mixer, matrix and link stay stored.</p>
+  <p><b>Switched off</b> (Sender without a tick), SRT Bridge is not called for the tally, and the lamps at the sender go out. With both ticks away the mixer is not called either. All settings stay stored.</p>
   <p>With <b>HTTP commands</b> as mixer <b>Remote control</b> must be active too, because the commands come in through its port. The cameras are named directly, so the matrix is not used. With every other source, tally commands are refused, so that they cannot disturb the mixer.</p>
 </section>
 
@@ -141,7 +151,7 @@ web.DownloadString("{URL}/api/talk?mic=off{KEY}")</pre>
     <dt>403 forbidden</dt><dd>The command came from another device and no password is set, or it came from a web page in a browser. Web pages without the password are never allowed.</dd>
     <dt>409 no microphone</dt><dd>Choose a device in the window Talkback first.</dd>
     <dt>409 the talkback is switched off</dt><dd>Tick active in the box Talkback.</dd>
-    <dt>409 the tally comes from somewhere else</dt><dd>Choose HTTP commands as mixer in the window Tally, and tick active there.</dd>
+    <dt>409 the tally comes from somewhere else</dt><dd>Choose HTTP commands as mixer in the window Tally, and tick Sender or ETH box, phone in the box Tally.</dd>
     <dt>400</dt><dd>A typing error in the command; the answer says what is expected.</dd>
   </dl>
 </section>

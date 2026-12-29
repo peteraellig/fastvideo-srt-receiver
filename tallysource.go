@@ -1,6 +1,7 @@
 package main
 
-// Where the tally comes from: vMix (TCP), ATEM (UDP), TSL UMD 5.0 (UDP) or HTTP commands (Companion). Taken over from
+// Where the tally comes from: vMix (TCP), ATEM (UDP), TSL UMD 5.0 (UDP), HTTP commands (Companion) or digital inputs
+// (tallyinputs.go). vMix and ATEM are as in source.go of FastVideo Tally: correct both. Taken over from
 // CameraTally TX (Arduino, C:\Users\...\Documents\Arduino\CameraTally_TX), with two differences:
 //   - ATEM: silence for 3 s starts the greeting anew. There the connection stayed dead after a restart of the mixer.
 //   - TSL: the state is kept per display. There a packet about one camera cleared the others.
@@ -11,8 +12,10 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"net/http"
@@ -38,25 +41,36 @@ type report func(ok bool, text string, inputs inputTally)
 func runSource(ctx context.Context, c ControlConfig, remote *remoteServer, tell report) {
 	switch c.Source {
 	case "vmix":
-		again(ctx, tell, func() error { return vmixSession(ctx, hostPort(c.VmixAddr, 8099), tell) })
+		again(ctx, tell, func(tell report) error { return vmixSession(ctx, hostPort(c.VmixAddr, 8099), tell) })
 	case "atem":
-		again(ctx, tell, func() error { return atemSession(ctx, hostPort(c.AtemAddr, 9910), tell) })
+		again(ctx, tell, func(tell report) error { return atemSession(ctx, hostPort(c.AtemAddr, 9910), tell) })
 	case "tsl":
-		again(ctx, tell, func() error { return tslSession(ctx, c.TslPort, c.TslFirst, tell) })
+		again(ctx, tell, func(tell report) error { return tslSession(ctx, c.TslPort, c.TslFirst, tell) })
 	case "http":
-		again(ctx, tell, func() error { return httpSession(ctx, remote, tell) })
+		again(ctx, tell, func(tell report) error { return httpSession(ctx, remote, tell) })
+	case "inputs":
+		box := newContacts()
+		again(ctx, tell, func(tell report) error { return box.session(ctx, c.InputsActive, tell) })
 	default:
 		tell(false, "no source chosen", nil)
 	}
 }
 
-func again(ctx context.Context, tell report, session func() error) {
+// again: a connection that held is replaced at once, the lamps are dark until then. After an attempt that failed it waits.
+func again(ctx context.Context, tell report, session func(report) error) {
 	for ctx.Err() == nil {
-		err := session()
+		began, stood := time.Now(), false
+		err := session(func(ok bool, text string, in inputTally) {
+			stood = stood || ok
+			tell(ok, text, in)
+		})
 		if ctx.Err() != nil {
 			return
 		}
 		tell(false, err.Error(), nil)
+		if stood && time.Since(began) > 3*time.Second {
+			continue
+		}
 		select {
 		case <-ctx.Done():
 		case <-time.After(time.Second):
@@ -121,6 +135,48 @@ func vmixSession(ctx context.Context, addr string, tell report) error {
 	}
 }
 
+// vmixNames asks once for the names of the inputs, on a connection of its own: the answer is long.
+func vmixNames(ctx context.Context, addr string) (map[int]string, error) {
+	c, err := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := c.Write([]byte("XML\r\n")); err != nil {
+		return nil, err
+	}
+	r := bufio.NewReader(io.LimitReader(c, 16<<20))
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return nil, err
+		}
+		size, ok := strings.CutPrefix(strings.TrimSpace(line), "XML ") // before it comes "VERSION OK ..."
+		if !ok {
+			continue
+		}
+		n, err := strconv.Atoi(size)
+		if err != nil || n < 0 || n > 16<<20 {
+			return nil, errors.New("vMix answered something else")
+		}
+		var doc struct {
+			Inputs []struct {
+				Number int    `xml:"number,attr"`
+				Title  string `xml:"title,attr"`
+			} `xml:"inputs>input"`
+		}
+		if err := xml.NewDecoder(io.LimitReader(r, int64(n))).Decode(&doc); err != nil {
+			return nil, err
+		}
+		names := map[int]string{}
+		for _, i := range doc.Inputs {
+			names[i.Number] = i.Title
+		}
+		return names, nil
+	}
+}
+
 // parseVmixTally reads "TALLY OK 0121...": one digit per input, 0 off, 1 program, 2 preview.
 func parseVmixTally(line string) (inputTally, bool) {
 	digits, ok := strings.CutPrefix(strings.TrimSpace(line), "TALLY OK ")
@@ -148,6 +204,7 @@ const (
 	atemHello      = 0x02
 	atemAck        = 0x10
 	atemSilence    = 3 * time.Second
+	atemGap        = 1500 * time.Millisecond // so long the ATEM may take to repeat a lost packet
 )
 
 func atemHeader(cmd byte, length int, session, packet uint16) []byte {
@@ -168,13 +225,19 @@ func atemSession(ctx context.Context, addr string, tell report) error {
 	hello := atemHeader(atemHello, 20, 0x53ab, 0)
 	hello[9], hello[12] = 0x3a, 0x01
 	if _, err := c.Write(hello); err != nil {
-		return err
+		return fmt.Errorf("the ATEM does not answer on %s", addr)
 	}
 	st := atemState{in: inputTally{}}
+	var order atemOrder
+	var gap time.Time // since then a packet is missing
 	buf := make([]byte, 2048)
 	answered := false
 	for {
-		c.SetReadDeadline(time.Now().Add(atemSilence))
+		end := time.Now().Add(atemSilence)
+		if !gap.IsZero() {
+			end = gap.Add(atemGap)
+		}
+		c.SetReadDeadline(end)
 		n, err := c.Read(buf)
 		if err != nil {
 			if answered {
@@ -193,17 +256,50 @@ func atemSession(ctx context.Context, addr string, tell report) error {
 		answered = true
 		cmd, session, packet := b[0]>>3, binary.BigEndian.Uint16(b[2:]), binary.BigEndian.Uint16(b[10:])
 		if cmd&atemHello != 0 {
+			if length > 12 && b[12] == 3 {
+				return errors.New("the ATEM has no free connection, close another program that uses it")
+			}
 			a := atemHeader(atemAck, 12, session, 0)
 			a[9] = 0x03
 			c.Write(a)
 			continue
 		}
 		if cmd&atemAckRequest != 0 {
-			c.Write(atemHeader(atemAck, 12, session, packet))
+			take, confirm := order.next(packet)
+			if confirm {
+				c.Write(atemHeader(atemAck, 12, session, order.last))
+			}
+			if take {
+				gap = time.Time{}
+			} else {
+				if !confirm && gap.IsZero() {
+					gap = time.Now()
+				}
+				continue
+			}
 		}
 		if st.parse(b[12:length]) {
 			tell(true, "ATEM connected", maps.Clone(st.in))
 		}
+	}
+}
+
+// atemOrder: confirming a packet confirms all before it as well. So one after a gap is neither taken nor confirmed, then
+// the ATEM sends the lost one again; else a lost tally would stay wrong until the next cut.
+type atemOrder struct {
+	last  uint16 // 15 bits
+	begun bool
+}
+
+// next: take = this is the packet that comes now, confirm = we have everything up to last.
+func (o *atemOrder) next(packet uint16) (take, confirm bool) {
+	const ids = 1 << 15
+	packet %= ids
+	if ahead := (packet - o.last) % ids; !o.begun || ahead == 1 {
+		o.last, o.begun = packet, true
+		return true, true
+	} else {
+		return false, ahead == 0 || ahead > ids/2 // sent again although we have it: our answer was lost
 	}
 }
 

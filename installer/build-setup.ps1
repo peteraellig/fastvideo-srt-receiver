@@ -52,7 +52,7 @@ if (-not (Test-Path $go)) { $go = 'go' }
 Push-Location $root
 try {
     # gosrt (with openpgp and x/net) is no longer in the program since 0.1.22 (libsrt); only tools\ still use it.
-    foreach ($module in 'github.com/jchv/go-webview2', 'github.com/jchv/go-winloader', 'golang.org/x/sys') {
+    foreach ($module in 'github.com/jchv/go-webview2', 'github.com/jchv/go-winloader', 'golang.org/x/sys', 'github.com/coder/websocket', 'github.com/skip2/go-qrcode') {
         $dir = & $go list -m -f '{{.Dir}}' $module
         $text = if ($dir) { Get-ChildItem $dir -File -Filter 'LICENSE*' | Select-Object -First 1 }
         if ($text) { Copy-Item $text.FullName (Join-Path $licenses (($module -replace '[\\/]', '_') + '.txt')) }

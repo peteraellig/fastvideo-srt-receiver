@@ -77,8 +77,9 @@
           <div class="tyLine" id="dcLine"><i></i><span>–</span></div>
         </div>
         <div class="gBox">
-          <div class="gHead"><h3>Tally</h3><label class="gActive"><input type="checkbox" id="tyActive">active</label><span class="gNote" id="tySaved"></span><button type="button" class="icon" id="tyEdit" title="Tally: cameras on air, mixer and tally matrix">⚙</button></div>
-          <div class="tyLine" id="tyLine"><i></i><span>–</span></div>
+          <div class="gHead"><h3>Tally</h3><span class="gNote" id="tySaved"></span><button type="button" class="icon" id="tyEdit" title="Tally: cameras on air, mixer, tally matrix, ETH boxes and phones">⚙</button></div>
+          <div class="tyWay"><label class="gActive" title="Over SRT Bridge to FastVideo Sender in the studio"><input type="checkbox" id="tyActive">Sender</label><div class="tyLine" id="tyLine"><i></i><span>–</span></div></div>
+          <div class="tyWay"><label class="gActive" title="Straight to the tally server, for ETH boxes with their tally displays and for phones"><input type="checkbox" id="tsActive">ETH box, phone</label><div class="tyLine" id="tsLine"><i></i><span>–</span></div></div>
         </div>
         <div class="gBox">
           <div class="gHead"><h3>Camera control</h3><label class="gActive"><input type="checkbox" id="camActive">active</label><span class="gNote" id="camSaved"></span><button type="button" class="icon" id="camEdit" title="Camera control (PTZ): addresses for the cameras of the studio">⚙</button></div>
@@ -330,18 +331,44 @@
         <option value="atem">Blackmagic ATEM</option>
         <option value="tsl">TSL UMD 5.0 (UDP)</option>
         <option value="http">HTTP commands (Companion, OBS)</option>
+        <option value="inputs">Digital inputs (ETH box on USB)</option>
       </select>
     </label>
     <label data-source="vmix">Address of the vMix PC<input id="crVmix" class="wAddr" spellcheck="false" placeholder="127.0.0.1"></label>
     <label data-source="atem">Address of the ATEM<input id="crAtem" class="wAddr" spellcheck="false" placeholder="192.168.1.240"></label>
     <label data-source="tsl">UDP port on this PC<input id="crTslPort" class="wIP" type="number" min="1" max="65535"></label>
     <label data-source="tsl">Display number of input 1<input id="crTslFirst" class="wIP" type="number" min="0" max="65000"></label>
+    <label data-source="inputs">Camera is on when the contact is<select id="crActive"><option value="low">closed (HIGH to LOW)</option><option value="high">open (LOW to HIGH)</option></select></label>
     <button type="submit" class="primary">Save</button>
     <div class="tyLine" id="crSourceLamp"><i></i><span>–</span></div>
   </form>
   <h3>Tally matrix: row = camera, column = input of the mixer</h3>
   <div class="crScroll"><table id="crMatrix"></table></div>
   <p class="hint" id="crMatrixHelp"></p>
+  <h3>ETH boxes and phones: over the tally server</h3>
+  <div class="tyLine" id="tsState"><i></i><span>–</span></div>
+  <div class="tsCols">
+    <section class="tsCard">
+      <h4>ETH boxes</h4>
+      <form id="tsAdd" autocomplete="off">
+        <input id="tsCode" class="tsCode" maxlength="16" spellcheck="false" autocapitalize="characters" placeholder="Code: XXXX-XXXX-XXXX" aria-label="Code of the ETH box">
+        <input id="tsName" maxlength="30" placeholder="Name, for example Studio 1" aria-label="Name of the ETH box">
+        <button type="submit" class="primary">Add</button>
+      </form>
+      <div class="tsBoxes" id="tsBoxes"></div>
+      <div class="tsFoot"><span class="hint">Set up the box and its displays by USB with FastVideo Tally, then close it there. The code is shown there too.</span><button type="button" id="tsTake" title="Adds the ETH boxes of FastVideo Tally on this computer and takes over its number for phones">Take over from FastVideo Tally</button></div>
+    </section>
+    <section class="tsCard tsPhone">
+      <h4>Tally on a phone</h4>
+      <div class="tsQR"><img id="tsQR" alt="QR code of the page for phones" width="150" height="150"><div>
+        <p>Scan the code and choose the camera, 1 to 4.</p>
+        <p><b id="tsNumber" title="The number of this control room"></b></p>
+        <p class="dim small" id="tsAddress"></p>
+        <p class="tyLine" id="tsViewers"><i></i><span>–</span></p>
+        <button type="button" class="ghost" id="tsNew" title="Whoever has the old number or QR code sees no tally any more">New number</button>
+      </div></div>
+    </section>
+  </div>
 </dialog>
 <dialog id="camDlg" class="float">
   <form id="camForm" autocomplete="off">

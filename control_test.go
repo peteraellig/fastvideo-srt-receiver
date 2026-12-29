@@ -20,6 +20,16 @@ import (
 	"fastvideoreceiver/datalink"
 )
 
+func freePort(t *testing.T) int { // not 8894: the installed program may be running
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
 func same(a, b inputTally) bool { return maps.Equal(a, b) }
 
 func TestParseVmixTally(t *testing.T) {
@@ -136,10 +146,14 @@ type told struct {
 	ok   bool
 	text string
 	in   inputTally
+	lost int // how often the mixer was gone
 }
 
 func (o *told) tell(ok bool, text string, in inputTally) {
 	o.mu.Lock()
+	if o.ok && !ok {
+		o.lost++
+	}
 	o.ok, o.text, o.in = ok, text, in
 	o.mu.Unlock()
 }
@@ -242,7 +256,8 @@ func TestAtemRestart(t *testing.T) {
 	mu.Lock()
 	input = 2 // after the restart the other input is on
 	mu.Unlock()
-	o.until(t, "silence noticed", 5*time.Second, func(ok bool, in inputTally) bool { return !ok })
+	// A connection that held is replaced at once, so "gone" only lasts for a moment.
+	o.until(t, "silence noticed", 5*time.Second, func(bool, inputTally) bool { return o.lost > 0 })
 	o.until(t, "tally after the restart", 5*time.Second, func(ok bool, in inputTally) bool { return ok && same(in, inputTally{2: 1}) })
 	mu.Lock()
 	defer mu.Unlock()

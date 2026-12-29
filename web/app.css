@@ -256,6 +256,13 @@ dialog.float { position: fixed; z-index: 20; inset: 0 auto auto 0; width: min(58
 
 /* ---- window Tally ---- */
 #tyDlg { width: min(1180px, 97vw); max-height: 96vh; overflow-y: auto; } #tyDlg h3 { margin: 12px 0 4px; font-size: 13px; }
+.tyWay { display: flex; align-items: center; gap: 10px; min-width: 0; } .tyWay .gActive { flex: 0 0 122px; } .tyWay .tyLine { flex: 1; }
+.tsCols { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 10px; margin-top: 6px; } .tsCard { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; display: flex; flex-direction: column; }
+.tsCard h4 { margin: 0 0 8px; font-size: 13px; } #tsAdd { display: flex; gap: 8px; } #tsAdd input { flex: 1; min-width: 0; } .tsCode { font-family: ui-monospace, Consolas, monospace; }
+.tsBoxes { height: 112px; overflow-y: auto; margin: 8px 0; } .tsBox { display: grid; grid-template-columns: 150px 150px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 3px 0; border-bottom: 1px solid #2a4170; font-size: 12px; }
+.tsBox code { font-size: 12px; } .tsFoot { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: auto; } .tsFoot .hint { margin: 0; } .tsFoot button { flex: none; }
+.tsQR { display: flex; gap: 14px; } .tsQR img { flex: none; background: #fff; border-radius: 6px; } .tsQR p { margin: 0 0 6px; font-size: 12px; } .tsQR > div { min-width: 0; } #tsNumber { font: 700 20px ui-monospace, Consolas, monospace; user-select: text; } #tsAddress { overflow-wrap: anywhere; user-select: text; }
+#crMatrix .crIn td { font-size: 10px; line-height: 12px; height: 27px; color: var(--dim); overflow: hidden; overflow-wrap: anywhere; } #crMatrix .crIn span { display: block; max-height: 24px; overflow: hidden; }
 .tyMixer { align-items: end; min-height: 52px; } .tyMixer .tyLine { flex: 1; height: 30px; }
 .crCams { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
 .crCam { border: 3px solid var(--line); border-radius: 10px; padding: 12px; text-align: center; background: var(--card); min-width: 0; }

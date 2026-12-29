@@ -18,18 +18,24 @@
     $('#crCams').append(t);
     tiles.push({ t, name, word, from });
   }
-  const table = $('#crMatrix'), headRow = el('tr'), liveRow = el('tr', 'crLive');
+  const table = $('#crMatrix'), headRow = el('tr'), liveRow = el('tr', 'crLive'), inRow = el('tr', 'crIn'), inNames = [];
   headRow.append(el('th', '', 'Camera'));
   liveRow.append(el('th', '', 'Mixer now'));
+  inRow.append(el('th', 'dim', 'vMix input'));
   for (let n = 1; n <= COLUMNS; n++) {
     headRow.append(el('th', '', n));
     const live = el('td', '', '·');
     liveRow.append(live);
     heads.push(live);
+    const cell = el('td'), text = el('span');
+    cell.append(text);
+    inRow.append(cell);
+    inNames.push(text);
   }
   headRow.append(el('th', '', 'All inputs'));
   liveRow.append(el('td', 'dim small crHint', 'P program · V preview'));
-  table.append(headRow, liveRow);
+  inRow.append(el('td'));
+  table.append(headRow, inRow, liveRow);
   for (let i = 0; i < 4; i++) {
     const tr = el('tr'), th = el('th'), name = el('input'), cells = [];
     name.maxLength = 40;
@@ -93,15 +99,16 @@
   }
 
   function render() {
-    const c = st.config, http = c.source === 'http', l = st.link;
+    const c = st.config, http = c.source === 'http', direct = http || c.source === 'inputs', l = st.link, allOff = c.off && !c.server_on;
     if (document.activeElement !== $('#tyActive')) $('#tyActive').checked = !c.off;
+    if (document.activeElement !== $('#tsActive')) $('#tsActive').checked = c.server_on;
     if (document.activeElement !== $('#rcActive')) $('#rcActive').checked = !c.remote_off;
     st.states.forEach((s, i) => {
       const { t, name, word, from } = tiles[i];
       t.className = 'crCam ' + (st.source_ok ? stateClass[s] : 'none');
       put(name, c.names[i] || `Camera ${i + 1}`);
-      put(word, st.source_ok ? stateWord[s] : c.off ? 'TALLY OFF' : 'NO MIXER');
-      put(from, http ? `command for camera ${i + 1}` : c.inputs[i].length ? 'input ' + c.inputs[i].join(', ') : 'no input chosen');
+      put(word, st.source_ok ? stateWord[s] : allOff ? 'TALLY OFF' : 'NO MIXER');
+      put(from, http ? `command for camera ${i + 1}` : direct ? `PROGRAM: input ${i + 1}, PREVIEW: input ${i + 5}` : c.inputs[i].length ? 'input ' + c.inputs[i].join(', ') : 'no input chosen');
     });
     heads.forEach((td, k) => {
       const v = st.inputs[k + 1] || 0;
@@ -111,27 +118,28 @@
     rows.forEach((r, i) => {
       field(r.name, c.names[i]);
       field(r.list, c.inputs[i].join(', '));
-      r.list.disabled = http;
+      r.list.disabled = direct;
       r.cells.forEach((b, k) => {
-        const on = http ? k === i : c.inputs[i].includes(k + 1);
+        const on = direct ? k === i : c.inputs[i].includes(k + 1);
         b.setAttribute('aria-pressed', on);
         b.setAttribute('aria-label', `Input ${k + 1} is ${c.names[i] || 'camera ' + (i + 1)}`);
         put(b, on ? '●' : '');
-        b.disabled = http;
+        b.disabled = direct;
       });
     });
     put($('#crMatrixHelp'), http
       ? 'HTTP commands name the camera directly, so the matrix is not used.'
+      : direct ? 'The box brings the cameras directly: inputs 1 to 4 are PROGRAM of camera 1 to 4, inputs 5 to 8 PREVIEW. The matrix is not used.'
       : 'Click the inputs of the mixer that show a camera. One camera can have several inputs, for example a picture-in-picture as well.');
 
     if (!$('#tyForm').dataset.dirty) {
       field($('#crSource'), c.source);
       field($('#crVmix'), c.vmix_addr); field($('#crAtem'), c.atem_addr);
-      field($('#crTslPort'), c.tsl_port); field($('#crTslFirst'), c.tsl_first);
+      field($('#crTslPort'), c.tsl_port); field($('#crTslFirst'), c.tsl_first); field($('#crActive'), c.inputs_active);
       sourceFields();
     }
     const deaf = http && c.remote_off; // the commands come through the port of the remote control
-    if (c.off) lamp('#crSourceLamp', '', 'off');
+    if (allOff) lamp('#crSourceLamp', '', 'off');
     else if (deaf) lamp('#crSourceLamp', 'bad', 'needs Remote control: switch it on in General setup (active)');
     else lamp('#crSourceLamp', c.source === 'none' ? '' : st.source_ok ? 'live' : 'bad', st.source_text);
 
@@ -147,7 +155,8 @@
     else if (!(l.peers && l.peers.length)) mine = ['wait', 'no studio with tally yet'];
     else mine = ['live', air.length ? 'on air: ' + air.join(', ') : 'on, no camera on air'];
     lamp('#tyLine', ...mine);
-    lamp('#tyState', ...mine);
+    lamp('#tyState', mine[0], 'Sender: ' + mine[1]);
+    renderServer(c, deaf);
 
     // box Remote control
     if (!$('#rcForm').dataset.dirty) { field($('#crHttpPort'), c.http_port); field($('#crHttpKey'), c.http_key); }
@@ -155,6 +164,68 @@
     lamp('#rcLine', ...remote);
     lamp('#rcState', ...remote);
     renderChannel();
+  }
+
+  // ---- ETH boxes and phones, over the tally server ----
+  const boxWord = { online: ['live', 'connected'], offline: ['bad', 'not connected'], taken: ['bad', 'in use by another control room, or by FastVideo Tally'], unknown: ['', 'not known'] };
+  let boxRows = [], qrOf = '';
+  function renderServer(c, deaf) {
+    const s = st.server, online = s.boxes.filter(b => b.state === 'online').length;
+    let now;
+    if (!c.server_on) now = ['', 'off'];
+    else if (!s.online) now = ['bad', s.text];
+    else if (c.source === 'none') now = ['wait', 'no mixer chosen yet: ⚙'];
+    else if (deaf) now = ['bad', 'HTTP commands need Remote control, it is off'];
+    else if (!st.source_ok) now = ['bad', st.source_text];
+    else {
+      const who = [];
+      if (c.boxes.length) who.push(`${online} of ${c.boxes.length} ETH box${c.boxes.length === 1 ? '' : 'es'}`);
+      who.push(`${s.viewers} phone${s.viewers === 1 ? '' : 's'}`);
+      now = [online < c.boxes.length ? 'wait' : 'live', who.join(', ')];
+    }
+    lamp('#tsLine', ...now);
+    lamp('#tsState', now[0], c.server_on ? now[1] : 'off, switch it on in General setup, box Tally');
+
+    if (boxRows.length !== c.boxes.length || boxRows.some((r, i) => r.code !== c.boxes[i].code)) {
+      boxRows = c.boxes.map(b => {
+        const row = el('div', 'tsBox'), name = el('input'), line = el('div', 'tyLine'), del = el('button', 'ghost', 'Remove');
+        name.maxLength = 30;
+        name.setAttribute('aria-label', 'Name of the ETH box ' + b.code);
+        name.addEventListener('change', () => save(n => { n.boxes.find(x => x.code === b.code).name = name.value; }, 'tyNote'));
+        line.append(el('i'), el('span'));
+        del.type = 'button';
+        del.addEventListener('click', () => sure(del, () => save(n => { n.boxes = n.boxes.filter(x => x.code !== b.code); }, 'tyNote')));
+        row.append(name, el('code', '', b.code), line, del);
+        return { code: b.code, row, name, line };
+      });
+      $('#tsBoxes').replaceChildren(...(boxRows.length ? boxRows.map(r => r.row) : [el('p', 'dim small', 'No ETH box yet. For phones none is needed.')]));
+    }
+    boxRows.forEach((r, i) => {
+      field(r.name, c.boxes[i].name);
+      const b = s.boxes[i] || { state: 'unknown' };
+      let [kind, text] = boxWord[b.state] || boxWord.unknown;
+      if (b.state === 'online' && b.displays) {
+        const list = b.displays.slice().sort((a, z) => a.camera - z.camera).map(d => `camera ${d.camera}${d.battery >= 0 ? ` (${d.battery} %)` : ''}`);
+        text += list.length ? ', displays: ' + list.join(', ') : ', no display heard';
+      }
+      r.line.className = 'tyLine ' + kind;
+      put($('span', r.line), text);
+    });
+    $('#tsTake').hidden = !st.can_take;
+    put($('#tsNumber'), c.phone.slice(0, 4) + '-' + c.phone.slice(4));
+    put($('#tsAddress'), s.address ? `https://${s.address}/${c.phone}` : '');
+    if (dlg.open && s.address && qrOf !== c.phone) { qrOf = c.phone; $('#tsQR').src = '/api/control/phone.png?n=' + c.phone; }
+    lamp('#tsViewers', ...(!c.server_on || !s.online ? ['', 'not connected'] : s.phone === 'taken' ? ['bad', 'the number is in use by another program'] : s.phone === 'online' ? ['live', s.viewers === 1 ? '1 phone is looking' : `${s.viewers || 'no'} phone${s.viewers ? 's are' : ' is'} looking`] : ['wait', 'starting']));
+  }
+
+  // The names of the inputs in vMix, while the window is open.
+  let names = {};
+  async function loadNames() {
+    while (dlg.open) {
+      try { names = await (await fetch('/api/control/names')).json(); } catch { names = {}; }
+      inNames.forEach((n, k) => put(n, names[k + 1] || ''));
+      await new Promise(r => setTimeout(r, 5000));
+    }
   }
 
   // Tally, talkback and cameras have a connection each; the box tells of all together.
@@ -186,16 +257,21 @@
   document.addEventListener('camstate', ev => { cams = ev.detail; if (st) renderChannel(); }); // cameras.js
 
   // ---- switches, windows and forms ----
-  for (const [id, note, key] of [['#tyActive', 'tySaved', 'off'], ['#rcActive', 'rcSaved', 'remote_off']]) {
+  for (const [id, note, key] of [['#tyActive', 'tySaved', 'off'], ['#rcActive', 'rcSaved', 'remote_off'], ['#tsActive', 'tySaved', 'server_on']]) {
     $(id).addEventListener('change', async ev => {
       const on = ev.target.checked; // now: save() draws the state
       ev.target.blur();
-      await save(c => { c[key] = !on; }, note);
+      await save(c => { c[key] = key === 'server_on' ? on : !on; }, note);
     });
   }
   const tyForm = $('#tyForm'), rcForm = $('#rcForm');
   // What was typed and not saved is gone when the window opens again, as in the sender.
-  floatWindow(dlg, $('#tyEdit'), () => { delete tyForm.dataset.dirty; if (st) render(); });
+  let naming = false;
+  floatWindow(dlg, $('#tyEdit'), () => {
+    delete tyForm.dataset.dirty;
+    if (st) render();
+    if (!naming) { naming = true; setTimeout(() => loadNames().finally(() => { naming = false; })); }
+  });
   floatWindow($('#rcDlg'), $('#rcEdit'), () => { delete rcForm.dataset.dirty; if (st) render(); });
   floatWindow($('#dcDlg'), $('#dcEdit'), () => { $('#dcLink').value = ''; });
 
@@ -214,9 +290,21 @@
   }
   form(tyForm, 'tyNote', () => ({
     source: $('#crSource').value, vmix_addr: $('#crVmix').value, atem_addr: $('#crAtem').value,
-    tsl_port: Number($('#crTslPort').value), tsl_first: Number($('#crTslFirst').value),
+    tsl_port: Number($('#crTslPort').value), tsl_first: Number($('#crTslFirst').value), inputs_active: $('#crActive').value,
   }));
   form(rcForm, 'rcNote', () => ({ http_port: Number($('#crHttpPort').value), http_key: $('#crHttpKey').value }));
+
+  $('#tsAdd').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const code = $('#tsCode').value.trim();
+    if (!code) { say('tyNote', 'enter the code of the ETH box first', true); return; }
+    if (await save(c => { c.boxes = [...c.boxes, { code, name: $('#tsName').value }]; }, 'tyNote')) $('#tsCode').value = $('#tsName').value = '';
+  });
+  const post = async (url, done) => {
+    try { st = await api('POST', url, {}); render(); say('tyNote', done); } catch (e) { say('tyNote', e.message, true); }
+  };
+  $('#tsNew').addEventListener('click', () => sure($('#tsNew'), () => post('/api/control/phone', '✓ new number')));
+  $('#tsTake').addEventListener('click', () => sure($('#tsTake'), () => post('/api/control/take-over', '✓ taken over')));
 
   $('#dcForm').addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -322,7 +410,7 @@
   (async () => {
     for (;;) {
       try { st = await (await fetch('/api/control')).json(); render(); }
-      catch { for (const id of ['#tyLine', '#tyState', '#dcLine', '#dcState', '#rcLine', '#rcState']) lamp(id, 'bad', 'The program does not answer'); }
+      catch { for (const id of ['#tyLine', '#tyState', '#tsLine', '#tsState', '#dcLine', '#dcState', '#rcLine', '#rcState']) lamp(id, 'bad', 'The program does not answer'); }
       await new Promise(r => setTimeout(r, dlg.open ? 150 : 500)); // closed, only the boxes in General setup show it
     }
   })();

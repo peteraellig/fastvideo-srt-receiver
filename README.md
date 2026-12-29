@@ -1,4 +1,4 @@
-# <img src="logo/fast_video_SRT_receiver_logo.png" width="48" alt=""> fastvideo SRT Receiver 1.0.16 - new with tally, talkback and PTZ ViscaIP over NDI
+# <img src="logo/fast_video_SRT_receiver_logo.png" width="48" alt=""> fastvideo SRT Receiver 1.0.17
 
 Receiver brings up to four SRT feeds into the control room and can send one return feed to the venue.
 
@@ -6,16 +6,24 @@ Visit the [fastvideo SRT website](https://fastvideo.ch/srt.html) for a closer lo
 
 **Manuals** · [Tally](https://fastvideo.ch/srt-tally.html) · [Talkback](https://fastvideo.ch/srt-talkback.html) · [PTZ](https://fastvideo.ch/srt-ptz.html)
 
-**[Download Receiver 1.0.16 for Windows](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v1.0.16)**
+**[Download Receiver 1.0.17 for Windows](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v1.0.17)**
 
 **fastvideo SRT** · [Sender](https://github.com/peteraellig/fastvideo-srt-sender) · [Bridge](https://github.com/peteraellig/srt-bridge/releases/latest) · [Receiver](https://github.com/peteraellig/fastvideo-srt-receiver)
 
-## Changelog · 1.0.16 · 27 December 2026
+## Use a phone as a tally light
 
-- Receiver checks for updates at startup and daily. Choose **Install** to download and verify the installer. You can turn off the startup prompt under **Updates**.
-- Windows stays awake while Receiver is running. The display can still turn off.
-- The return output is now labelled **Return to Sender**. Its help explains how to route it through a free Bridge channel.
-- Error counters reset after a minute without new errors. Details remain in the log.
+1. In **SRT Receiver 1.0.17**, choose your tally source and enable **ETH box, phone** in the **Tally** panel.
+2. Scan the QR code in the **Tally** window with the phone and open the link in its browser.
+3. Select the camera you are operating. No app is required.
+
+Receiver connects directly to the tally server for phones and ETH boxes. This works without SRT Bridge. To send tally to SRT Sender as well, enable **Sender** in the same panel. That path uses the Bridge data channel.
+
+## Changelog · 1.0.17 · 29 December 2026
+
+- Use a phone as a tally light without installing an app. Receiver connects directly to the tally server over outbound TCP port 443.
+- An ETH box can drive tally displays at the venue without a PC. Close FastVideo Tally and choose **Take over from FastVideo Tally** to import your boxes and phone code.
+- Choose **Digital inputs** to use contacts on an ETH box connected by USB to the Receiver PC.
+- Switch phone and ETH box tally on or off independently of tally to Sender.
 
 [Full changelog](CHANGELOG.md) · [All releases](https://github.com/peteraellig/fastvideo-srt-receiver/releases)
 
@@ -44,7 +52,7 @@ Two UHD channels were tested at up to 60p through the full **Sender → Bridge �
 
 ## Connect your first stream
 
-1. Download the [Windows x64 installer for version 1.0.16](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v1.0.16). Install Microsoft Edge WebView2 Runtime for the application window and Blackmagic Desktop Video if you use SDI.
+1. Download the [Windows x64 installer for version 1.0.17](https://github.com/peteraellig/fastvideo-srt-receiver/releases/tag/v1.0.17). Install Microsoft Edge WebView2 Runtime for the application window and Blackmagic Desktop Video if you use SDI.
 2. Open **General setup → SRT setup**. Choose **Caller** to connect to a listener such as SRT Bridge. Choose **Listener** to accept connections directly from [fastvideo SRT sender](https://github.com/peteraellig/fastvideo-srt-sender). This setting applies to all five tiles.
 3. In caller mode, enter the listener address, port and stream ID. In single-port listener mode, assign a distinct stream ID to each tile and configure the sender with the matching ID. For incoming internet connections, follow the listener setup for UDP forwarding and firewall settings.
 4. Select the output on a receive tile and start it. The preview shows **NO SIGNAL** when an active tile loses its picture. To use OMT for the return feed, open the send tile settings and choose a discovered source under **OMT**, or enter its address manually. Select the encoding settings and start the send tile.
@@ -54,6 +62,8 @@ The receiver decodes H.264 and H.265 in MPEG-TS. The return feed supports H.264 
 NDI input and output require the separately installed NDI Runtime.
 
 ## Build from source
+
+The release script checks shared files against a sibling `fastvideo_tally` checkout and reads the server link from `fastvideo_tally/data/server/link.txt`. The link is excluded from this repository. For a standalone Go build without a bundled link, run `go build -o bin/fastvideo-receiver.exe .` and supply your own server link with `-tally-link` at launch.
 
 On 64-bit Windows, install the Go version listed in [go.mod](go.mod), MSVC with the Windows SDK, and Blackmagic Desktop Video. From the project directory, run these scripts in PowerShell in the order shown.
 
@@ -66,7 +76,7 @@ The executables are written to `bin`. To build the Windows installer, install In
 
 ## Licences and FFmpeg source code
 
-The Windows FFmpeg build bundled with version 1.0.16 is compiled without Fraunhofer FDK AAC.
+The Windows FFmpeg build bundled with version 1.0.17 is compiled without Fraunhofer FDK AAC.
 
 The receiver's own code is available under the [BSD Zero Clause License (0BSD)](LICENSE). The installer includes dynamically linked FFmpeg libraries under LGPLv3. The bundled [libsrt and mbedTLS licence notices](third_party/srt/) accompany the SRT runtime. OMT and other bundled components have their own [licence notices](licenses/).
 

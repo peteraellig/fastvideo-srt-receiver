@@ -22,6 +22,7 @@ func main() {
 	defCfg, defLog := dataPaths()
 	cfgPath := flag.String("config", defCfg, "configuration file")
 	logPath := flag.String("log", defLog, "log file; \"-\" writes to the console")
+	flag.StringVar(&builtinLink, "tally-link", builtinLink, "link of another tally server, for tests")
 	flag.Parse()
 	if b, err := os.ReadFile(filepath.Join(exeDir(), "VERSION")); err == nil && version == "dev" {
 		version = strings.TrimSpace(string(b))

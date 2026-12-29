@@ -1,5 +1,12 @@
 # fastvideo SRT Receiver changelog
 
+## 1.0.17 · 29 December 2026
+
+- Use a phone as a tally light without installing an app. Receiver connects directly to the tally server over outbound TCP port 443.
+- An ETH box can drive tally displays at the venue without a PC. Close FastVideo Tally and choose **Take over from FastVideo Tally** to import your boxes and phone code.
+- Choose **Digital inputs** to use contacts on an ETH box connected by USB to the Receiver PC.
+- Switch phone and ETH box tally on or off independently of tally to Sender.
+
 ## 1.0.16 · 27 December 2026
 
 This Windows release adds update notifications and fixes issues found during macOS testing.
